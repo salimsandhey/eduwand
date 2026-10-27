@@ -21,6 +21,8 @@ interface AuthContextValue {
   isLoading: boolean;
   isRestoring: boolean;
   error: string | null;
+  // The error belongs to whichever form produced it, so screens clear it when the user moves elsewhere.
+  clearError: () => void;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
 
@@ -306,6 +308,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         isRestoring,
         error,
+        clearError: () => setError(null),
         login,
         logout,
         requestTeacherSignupOtp,

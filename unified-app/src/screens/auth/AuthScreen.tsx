@@ -30,22 +30,7 @@ type AuthTab = "staff" | "student";
 type StaffMode = "login" | "forgot-request" | "forgot-reset" | "signup";
 type StudentStep = "email" | "code" | "select";
 
-const STUDENT_STEP_ORDER: StudentStep[] = ["email", "code", "select"];
 const CODE_LENGTH = 6;
-const STUDENT_STEP_COPY: Record<StudentStep, { title: string; description: string }> = {
-  email: {
-    title: "Student login",
-    description: "Use the email your school has on record for you to continue.",
-  },
-  code: {
-    title: "Enter your code",
-    description: "We sent a 6-digit verification code to your email.",
-  },
-  select: {
-    title: "Who's learning?",
-    description: "Choose the student account you want to open.",
-  },
-};
 
 const DEV_QUICK_LOGIN_ACCOUNTS = [
   { label: "Teacher", email: "teacher1@eduwand.com", password: "ZqpM5IMiUXvY", icon: "school-outline" as const },
@@ -53,7 +38,7 @@ const DEV_QUICK_LOGIN_ACCOUNTS = [
 ];
 
 export function AuthScreen() {
-  const { login, isLoading, error, requestTeacherSignupOtp, verifyTeacherSignupOtp, requestStudentOtp, verifyStudentOtp, selectStudent } = useAuth();
+  const { login, isLoading, error, clearError, requestTeacherSignupOtp, verifyTeacherSignupOtp, requestStudentOtp, verifyStudentOtp, selectStudent } = useAuth();
   const colors = lightColors;
   const pressedOpacity = PRESSED_OPACITY;
   const cardShadow = getCardShadow("light");
@@ -150,6 +135,8 @@ export function AuthScreen() {
 
   function switchAuthTab(target: AuthTab) {
     if (target === authTab) return;
+    // A wrong password on the teacher form must not greet the student form (or the other way round).
+    clearError();
     const exitOffset = target === "student" ? -24 : 24;
     const enterOffset = target === "student" ? 24 : -24;
 
@@ -272,6 +259,7 @@ export function AuthScreen() {
   }
 
   function backToLogin() {
+    clearError();
     setStaffMode("login");
     setResetError(null);
     setSignupStep("form");
@@ -331,6 +319,16 @@ export function AuthScreen() {
     }, 1000);
   }
 
+  // Back to the email step to use a different address; whatever was typed or fetched for the old one is dropped.
+  function backToStudentEmail() {
+    clearError();
+    setDigits(Array(CODE_LENGTH).fill(""));
+    setDevOtp(null);
+    setCandidates([]);
+    setPickerToken(null);
+    setStudentStep("email");
+  }
+
   async function handleRequestOtp() {
     if (!studentEmailV.submit()) return;
     try {
@@ -373,8 +371,6 @@ export function AuthScreen() {
   }
 
   const codeComplete = digits.every(Boolean);
-  const studentStepIndex = STUDENT_STEP_ORDER.indexOf(studentStep);
-  const studentCopy = STUDENT_STEP_COPY[studentStep];
 
   const footerButton =
     authTab === "staff" && staffMode === "login"
@@ -419,8 +415,16 @@ export function AuthScreen() {
                   {staffMode !== "signup" ? <Text style={[styles.simplePill, { color: colors.accent }]}>Secure reset</Text> : null}
                 </View>
               ) : (
-                <View style={styles.hero}>
-                  <Image source={brandAssets.logo} style={styles.logo} resizeMode="contain" />
+                <View style={styles.simpleHeaderTop}>
+                  <Pressable
+                    onPress={backToStudentEmail}
+                    hitSlop={10}
+                    style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back to change email"
+                  >
+                    <Ionicons name="arrow-back" size={19} color={colors.textPrimary} />
+                  </Pressable>
                 </View>
               )}
               <Text style={[styles.mainTitle, isLandingState && styles.loginTitleSmall, { color: colors.textPrimary }]}>
@@ -432,7 +436,7 @@ export function AuthScreen() {
                       ? "Verify your email"
                       : "Create your workspace"
                     : "Reset password"
-                  : studentCopy.title}
+                  : "Student login"}
               </Text>
               <Text style={[styles.subTitle, isLandingState && styles.loginSubtitle, { color: colors.textMuted }]}>
                 {isLandingState
@@ -446,8 +450,8 @@ export function AuthScreen() {
                     ? "Enter your account email and we'll send you a reset code."
                     : `Enter the code sent to ${resetEmail} and choose a new password.`
                   : studentStep === "code"
-                  ? `We sent a 6-digit verification code to ${studentEmail.trim()}.`
-                  : studentCopy.description}
+                  ? `Enter the 6-digit code sent to ${studentEmail.trim()}.`
+                  : "Choose your account."}
               </Text>
             </View>
 
@@ -459,14 +463,6 @@ export function AuthScreen() {
             ) : null}
 
             {showToggle ? renderAuthToggle() : null}
-
-            {authTab === "student" ? (
-              <View style={styles.progressRow} accessibilityLabel={`Step ${studentStepIndex + 1} of 3`}>
-                {STUDENT_STEP_ORDER.map((item, index) => (
-                  <View key={item} style={[styles.progressSegment, { backgroundColor: index <= studentStepIndex ? colors.accent : colors.border }]} />
-                ))}
-              </View>
-            ) : null}
 
             <Animated.View style={{ opacity: formOpacity, transform: [{ translateX: formTranslate }] }}>
               {authTab === "staff" ? (
@@ -547,11 +543,11 @@ export function AuthScreen() {
                       </View>
                       <FieldError message={loginV.error("password")} />
 
-                      <Pressable hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => setStaffMode("forgot-request")} style={styles.forgotPasswordButton}>
+                      <Pressable hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { clearError(); setStaffMode("forgot-request"); }} style={styles.forgotPasswordButton}>
                         <Text style={[styles.forgotPasswordText, { color: colors.accent }]}>Forgot password?</Text>
                       </Pressable>
 
-                      <Pressable hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => setStaffMode("signup")} style={styles.forgotPasswordButton}>
+                      <Pressable hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { clearError(); setStaffMode("signup"); }} style={styles.forgotPasswordButton}>
                         <Text style={[styles.forgotPasswordText, { color: colors.accent }]}>New teacher? Create your own workspace</Text>
                       </Pressable>
 
@@ -988,6 +984,9 @@ export function AuthScreen() {
                       <Pressable onPress={handleRequestOtp} disabled={resendCooldown > 0} hitSlop={8} style={styles.resendButton}>
                         <Text style={[styles.resendText, { color: resendCooldown ? colors.textMuted : colors.accent }]}>{resendCooldown ? `Resend code in ${resendCooldown}s` : "Resend code"}</Text>
                       </Pressable>
+                      <Pressable onPress={backToStudentEmail} hitSlop={8} style={styles.resendButton}>
+                        <Text style={[styles.resendText, { color: colors.textMuted }]}>Use a different email</Text>
+                      </Pressable>
                       {__DEV__ && devOtp ? <Pressable onPress={() => setDigits(devOtp.split(""))} style={[styles.devChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftAlt }]}><Ionicons name="flask-outline" size={14} color={colors.accent} /><Text style={[styles.devChipText, { color: colors.accent }]}>DEV code: {devOtp}. Tap to fill.</Text></Pressable> : null}
                     </View>
                   ) : null}
@@ -1316,8 +1315,6 @@ const styles = StyleSheet.create({
   heading: { marginTop: 26, marginBottom: 18 },
   title: { fontFamily: typography.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.7, textAlign: "center" },
   description: { fontFamily: typography.semiBold, fontSize: 14, lineHeight: 21, textAlign: "center", marginTop: 6 },
-  progressRow: { flexDirection: "row", gap: 6, marginBottom: 4 },
-  progressSegment: { flex: 1, height: 4, borderRadius: 2 },
   form: { marginTop: 14 },
   codeRow: { flexDirection: "row", justifyContent: "space-between", gap: 7 },
   codeBox: { flex: 1, maxWidth: 48, height: 58, borderRadius: 13, borderWidth: 1.5, textAlign: "center", fontFamily: typography.bold, fontSize: 20 },

@@ -21,6 +21,7 @@ import { OfflineBanner } from "./src/components/OfflineBanner";
 import { lockPortrait } from "./src/utils/safeOrientation";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { initErrorReporting } from "./src/lib/errorReporting";
+import { isIntroSeen, loadIntroSeen, markIntroSeen } from "./src/utils/introState";
 
 applyGlobalTypography();
 initErrorReporting();
@@ -29,6 +30,12 @@ function Root() {
   const { user, isRestoring, markMascotWelcomeSeen } = useAuth();
   const { mode } = useTheme();
   const [splashDone, setSplashDone] = useState(false);
+  // Whether this phone has opened the app before (decides full intro vs quick splash, and whether the
+  // login cat starts asleep). Loaded first so nothing flashes the wrong version.
+  const [introLoaded, setIntroLoaded] = useState(false);
+  useEffect(() => {
+    loadIntroSeen().finally(() => setIntroLoaded(true));
+  }, []);
   const { startWelcome, welcomeCount, isMascotDocked } = useWelcomeMascot();
   const blurTargetRef = useRef<ViewInstance>(null);
 
@@ -69,10 +76,17 @@ function Root() {
     <SplashDoneProvider done={splashDone}>
       {/* The AI generating overlay blurs this (Android only blurs a BlurTargetView). */}
       <BlurTargetView ref={blurTargetRef} style={{ flex: 1 }}>
-        {!isRestoring && (user ? <AppNavigator /> : <AuthScreen />)}
+        {!isRestoring && introLoaded && (user ? <AppNavigator /> : <AuthScreen />)}
       </BlurTargetView>
       {!splashDone && (
-        <AnimatedSplashScreen ready={!isRestoring} onFinish={() => setSplashDone(true)} />
+        <AnimatedSplashScreen
+          ready={!isRestoring && introLoaded}
+          returning={introLoaded ? isIntroSeen() : undefined}
+          onFinish={() => {
+            markIntroSeen();
+            setSplashDone(true);
+          }}
+        />
       )}
       {splashDone && !!user && user.role !== "student" && <MascotWelcomeOverlay key={welcomeCount} />}
       <AiGeneratingOverlay blurTarget={blurTargetRef} />

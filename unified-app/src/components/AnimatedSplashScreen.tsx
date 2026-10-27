@@ -10,6 +10,9 @@ interface AnimatedSplashScreenProps {
   /** True once the app has finished its own startup work (fonts, auth restore). */
   ready: boolean;
   onFinish: () => void;
+  /** True once the app has been opened before on this phone: a quick splash instead of the full intro.
+   *  undefined = not known yet, so the animation waits. */
+  returning?: boolean;
 }
 
 // Must match AuthScreen's styles.loginLogo + its container paddingTop
@@ -22,7 +25,7 @@ const HEADER_TOP_PADDING = 18;
 // a "zoom-out to default" reveal rather than a fade or a bounce.
 const ZOOM_START_SCALE = 2.2;
 
-export function AnimatedSplashScreen({ ready, onFinish }: AnimatedSplashScreenProps) {
+export function AnimatedSplashScreen({ ready, onFinish, returning }: AnimatedSplashScreenProps) {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -70,7 +73,7 @@ export function AnimatedSplashScreen({ ready, onFinish }: AnimatedSplashScreenPr
   useEffect(() => {
     // Only start the fade once the bitmap has actually decoded - starting it
     // earlier lets the image "pop" in mid-fade instead of fading smoothly.
-    if (!imageReady || introStartedRef.current) return;
+    if (!imageReady || returning === undefined || introStartedRef.current) return;
     introStartedRef.current = true;
 
     Animated.sequence([
@@ -82,19 +85,19 @@ export function AnimatedSplashScreen({ ready, onFinish }: AnimatedSplashScreenPr
         useNativeDriver: true,
       }),
       // Hold still, fully visible, before the movement starts.
-      Animated.delay(2000),
+      Animated.delay(returning ? 200 : 2000),
       // Zoom out to default size and travel to the header position together,
       // as one continuous move.
       Animated.parallel([
         Animated.timing(logoScale, {
           toValue: 1,
-          duration: 750,
+          duration: returning ? 450 : 750,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(translateY, {
           toValue: 0,
-          duration: 750,
+          duration: returning ? 450 : 750,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -103,7 +106,7 @@ export function AnimatedSplashScreen({ ready, onFinish }: AnimatedSplashScreenPr
       travelDoneRef.current = true;
       maybeExitRef.current();
     });
-  }, [imageReady]);
+  }, [imageReady, returning]);
 
   return (
     <Animated.View

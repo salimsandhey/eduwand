@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, Image, StyleProp, StyleSheet, View, ViewStyle } from "react-native";
 import { decorativeAssets } from "../theme/decorativeAssets";
+import { useSplashDone } from "../context/SplashContext";
+import { hasCatWoken, markCatWoken } from "../utils/introState";
 
 // Native pixel size of assets/decorative/decor-teacher-lesson-cat.png - used
 // below to work out where resizeMode="contain" actually places the image
@@ -50,13 +52,17 @@ const HIGHLIGHT_COLOR = "#FFFFFF";
 
 interface BlinkingMascotProps {
   style: StyleProp<ViewStyle>;
-  /** Optional delay before waking up in ms (defaults to 3800ms to align ~500ms after splash screen ends). */
+  /** Delay in ms between the splash screen ending and the cat starting to wake up. */
   wakeUpDelayMs?: number;
   /** If true, starts with eyes open and begins periodic blinking/gaze immediately without sleeping sequence. */
   startOpen?: boolean;
 }
 
-export function BlinkingMascot({ style, wakeUpDelayMs = 3800, startOpen = false }: BlinkingMascotProps) {
+export function BlinkingMascot({ style, wakeUpDelayMs = 150, startOpen = false }: BlinkingMascotProps) {
+  const splashDone = useSplashDone();
+  // Decided once, at mount: the cat only starts asleep the very first time the app is opened. After that (a later
+  // launch, or the login screen showing again after switching tabs) it is awake straight away.
+  const startsAwake = useRef(startOpen || hasCatWoken()).current;
   const { width, height } = StyleSheet.flatten(style) as { width: number; height: number };
 
   const sourceAspect = SOURCE_WIDTH / SOURCE_HEIGHT;
@@ -67,7 +73,7 @@ export function BlinkingMascot({ style, wakeUpDelayMs = 3800, startOpen = false 
   const offsetY = (height - renderedHeight) / 2;
 
   // 1 = closed / sleeping by default, 0 = open
-  const blink = useRef(new Animated.Value(startOpen ? 0 : 1)).current;
+  const blink = useRef(new Animated.Value(startsAwake ? 0 : 1)).current;
   const gaze = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current; // -1 to +1 range (X & Y gaze)
 
   // Wake-up and periodic blinking animation
@@ -113,26 +119,26 @@ export function BlinkingMascot({ style, wakeUpDelayMs = 3800, startOpen = false 
         // Step 1: Lazy, drowsy peek — eyelids sluggishly crack half-open (heavy sleepy eyes)
         Animated.timing(blink, {
           toValue: 0.52,
-          duration: 480,
+          duration: 300,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         // Step 2: Drowsy pause — cat is still half-asleep
-        Animated.delay(360),
+        Animated.delay(150),
 
         // Step 3: Too lazy! Eyelids slowly droop almost completely back shut
         Animated.timing(blink, {
           toValue: 0.92,
-          duration: 420,
+          duration: 250,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.delay(220),
+        Animated.delay(100),
 
         // Step 4: Making the effort to wake up — eyelids open wider
         Animated.timing(blink, {
           toValue: 0.25,
-          duration: 300,
+          duration: 200,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -171,15 +177,16 @@ export function BlinkingMascot({ style, wakeUpDelayMs = 3800, startOpen = false 
           useNativeDriver: true,
         }),
       ]).start(() => {
+        markCatWoken();
         if (cancelled) return;
         scheduleNextPeriodicBlink();
       });
     };
 
-    if (startOpen) {
+    if (startsAwake) {
       scheduleNextPeriodicBlink();
-    } else {
-      // Start closed by default (sleeping) and wake up ~0.5s after splash screen ends
+    } else if (splashDone) {
+      // Asleep until the splash has gone, then wake up straight away.
       timer = setTimeout(wakeUp, wakeUpDelayMs);
     }
 
@@ -187,7 +194,7 @@ export function BlinkingMascot({ style, wakeUpDelayMs = 3800, startOpen = false 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [blink, wakeUpDelayMs, startOpen]);
+  }, [blink, wakeUpDelayMs, startsAwake, splashDone]);
 
   // Eye gaze/movement animation loop
   useEffect(() => {
