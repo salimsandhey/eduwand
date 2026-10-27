@@ -952,8 +952,12 @@ export interface StudentStub extends StudentPicture {
   feeStatus: string;
   status: string;
   sourceEnquiryId: string | null;
+  // When the student last signed in with their email code; null = never.
+  lastLoginAt?: string | null;
   classSection?: ClassSection;
 }
+
+export type StudentSort = "newest" | "name";
 
 export interface LessonPlan {
   id: string;
@@ -1841,6 +1845,28 @@ export const api = {
     request<{ created: number; skipped: { row: number; reason: string }[] }>(
       "/students/bulk",
       { method: "POST", body: JSON.stringify({ classSectionId, students }) },
+      token
+    ),
+  // One page of the roster, searched and sorted on the server (the full-roster listStudents below pages through everything).
+  listStudentsPage: (token: string, params: { classSectionId?: string; q?: string; sort?: StudentSort; page: number; pageSize: number }) =>
+    requestEnvelope<StudentStub[]>(
+      `/students${toQueryString({
+        classSectionId: params.classSectionId,
+        q: params.q || undefined,
+        sort: params.sort,
+        page: String(params.page),
+        pageSize: String(params.pageSize),
+      })}`,
+      {},
+      token
+    ),
+  getStudent: (token: string, id: string) => request<StudentStub>(`/students/${id}`, {}, token),
+  // Active students per class, in one request: { [classSectionId]: count }.
+  getStudentCounts: (token: string) => request<Record<string, number>>("/students/counts", {}, token),
+  bulkRemoveStudents: (token: string, studentIds: string[]) =>
+    request<{ removed: number; skipped: { studentId: string; reason: string }[] }>(
+      "/students/bulk-remove",
+      { method: "POST", body: JSON.stringify({ studentIds }) },
       token
     ),
   bulkReassignStudents: (token: string, classSectionId: string, studentIds: string[]) =>

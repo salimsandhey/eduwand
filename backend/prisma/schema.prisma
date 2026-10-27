@@ -758,6 +758,8 @@ model StudentStub {
   photoLocation   String?      @map("photo_location")
   photoMimeType   String?      @map("photo_mime_type")
   avatarKey       String?      @map("avatar_key")
+  // When the student last signed in (email + code). Null = never. Lets a teacher see who has not got in yet.
+  lastLoginAt     DateTime?    @map("last_login_at")
   // status is one of: active, removed. Soft delete only - Submission/Grade/
   // PersonalisationSuggestion/CommunicationMessage all reference a student
   // with no cascade rule, so a real row delete would fail once a student

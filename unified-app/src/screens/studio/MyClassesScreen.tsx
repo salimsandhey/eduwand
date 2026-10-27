@@ -149,13 +149,12 @@ export function MyClassesScreen({ navigation }: Props) {
         api.listSubjects(accessToken).then(setSubjects).catch(() => {});
       }
 
+      // One request for every class's student count, instead of downloading each class's whole roster.
+      const studentCounts = await api.getStudentCounts(accessToken).catch(() => ({}) as Record<string, number>);
       const statsEntries = await Promise.all(
         sections.map(async (cs) => {
-          const [studentsRes, topics] = await Promise.all([
-            api.listStudents(accessToken, cs.id),
-            api.listTopics(accessToken, { classSectionId: cs.id }),
-          ]);
-          const studentCount = studentsRes.data?.length ?? 0;
+          const topics = await api.listTopics(accessToken, { classSectionId: cs.id });
+          const studentCount = studentCounts[cs.id] ?? 0;
           const lastActivityAt = topics.reduce<string | null>((latest, topic) => {
             if (!latest || new Date(topic.updatedAt).getTime() > new Date(latest).getTime()) return topic.updatedAt;
             return latest;

@@ -9,6 +9,17 @@ import { buildClassPerformancePdf, buildStudentPerformancePdf } from "../lib/pdf
 const teacherScoped = (app: FastifyInstance) => [app.authenticate, app.requireSchoolScope, requireRoles("teacher")];
 const adminScoped = (app: FastifyInstance) => [app.authenticate, app.requireSchoolScope, requireRoles("admin", "leadership", PLATFORM_ADMIN_ROLE)];
 
+// A teacher may only read results for students in classes they teach (the analytics routes below are
+// otherwise scoped to the whole school).
+async function teacherTeachesStudent(schoolId: string, studentId: string, teacherUserId: string): Promise<boolean> {
+  const student = await prisma.studentStub.findFirst({ where: { id: studentId, schoolId }, select: { classSectionId: true } });
+  if (!student) return false;
+  const assigned = await prisma.classSectionTeacher.findUnique({
+    where: { classSectionId_teacherUserId: { classSectionId: student.classSectionId, teacherUserId } },
+  });
+  return !!assigned;
+}
+
 function scoreOf(grade: { finalScore: number | null; aiScore: number | null } | null): number | null {
   if (!grade) return null;
   return grade.finalScore ?? grade.aiScore;
@@ -331,6 +342,9 @@ export async function aiAnalyticsRoutes(app: FastifyInstance) {
     "/analytics/ai/student/:id",
     { onRequest: teacherScoped(app) },
     async (request, reply) => {
+      if (!(await teacherTeachesStudent(request.schoolId, request.params.id, request.user.sub))) {
+        return reply.code(404).send({ data: null, error: { code: "not_found", message: "Student not found" } });
+      }
       const analytics = await computeStudentAnalytics(request.schoolId, request.params.id, request.query ?? {});
       if (!analytics) {
         return reply.code(404).send({ data: null, error: { code: "not_found", message: "Student not found" } });
@@ -344,6 +358,9 @@ export async function aiAnalyticsRoutes(app: FastifyInstance) {
     { onRequest: teacherScoped(app) },
     async (request, reply) => {
       const scope = request.query ?? {};
+      if (!(await teacherTeachesStudent(request.schoolId, request.params.id, request.user.sub))) {
+        return reply.code(404).send({ data: null, error: { code: "not_found", message: "Student not found" } });
+      }
       const analytics = await computeStudentAnalytics(request.schoolId, request.params.id, scope);
       if (!analytics) {
         return reply.code(404).send({ data: null, error: { code: "not_found", message: "Student not found" } });

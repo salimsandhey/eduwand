@@ -18,6 +18,7 @@ import { RequestClassChangeScreen } from "../screens/studio/RequestClassChangeSc
 import { RequestWorkspaceNameChangeScreen } from "../screens/studio/RequestWorkspaceNameChangeScreen";
 import { StudentsScreen } from "../screens/studio/StudentsScreen";
 import { AddStudentScreen } from "../screens/studio/AddStudentScreen";
+import { StudentProfileScreen } from "../screens/studio/StudentProfileScreen";
 import { StartNewAcademicYearScreen } from "../screens/studio/StartNewAcademicYearScreen";
 import { FormatTemplateScreen } from "../screens/studio/FormatTemplateScreen";
 import { GettingStartedScreen } from "../screens/studio/GettingStartedScreen";
@@ -183,6 +184,7 @@ export function AppNavigator() {
         <Stack.Screen name="RequestClassChange" component={RequestClassChangeScreen} options={{ headerShown: false }} />
         <Stack.Screen name="RequestWorkspaceNameChange" component={RequestWorkspaceNameChangeScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Students" component={StudentsScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="StudentProfile" component={StudentProfileScreen} options={{ headerShown: false }} />
         <Stack.Screen name="AddStudent" component={AddStudentScreen} options={{ headerShown: false }} />
         <Stack.Screen name="StartNewAcademicYear" component={StartNewAcademicYearScreen} options={{ headerShown: false }} />
         <Stack.Screen name="FormatTemplate" component={FormatTemplateScreen} options={{ headerShown: false }} />

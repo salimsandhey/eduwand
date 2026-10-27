@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Share } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Alert, Share } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -17,6 +18,7 @@ import { useFormErrors } from "../../hooks/useForm";
 import { rules, phoneInput } from "../../utils/validation";
 import { api, ClassSection, ClassJoinRequest, getClassJoinLink } from "../../api/client";
 import { capitalizeFirst } from "../../utils/text";
+import { useKeyboardOverlap } from "../../hooks/useKeyboardOverlap";
 import { getRelativeDateLabel } from "../../utils/date";
 import { parseCsv, rowsToStudentRows, normaliseClassName, STUDENT_CSV_TEMPLATE } from "../../utils/studentCsv";
 
@@ -46,6 +48,8 @@ const STATUS_COLORS: Record<string, string> = {
 export function AddStudentScreen({ navigation, route }: Props) {
   const { accessToken } = useAuth();
   const { colors, cardShadow, pressedOpacity } = useTheme();
+  // The scroll area sits inside <Screen edges={["top", "bottom"]}>, above the navigation bar.
+  const keyboard = useKeyboardOverlap({ bottomInset: useSafeAreaInsets().bottom });
   const preselectedClassSectionId = route.params?.classSectionId;
 
   const [mode, setMode] = useState<Mode>("manual");
@@ -112,6 +116,32 @@ export function AddStudentScreen({ navigation, route }: Props) {
     }, [mode, loadRequests])
   );
 
+  // Same name and date of birth as someone already on the roster: ask before adding a second copy. (Siblings
+  // sharing a guardian or email are fine - only a matching name AND date of birth counts.) A failed lookup never
+  // blocks adding the student.
+  async function confirmIfDuplicate(): Promise<boolean> {
+    if (!accessToken) return true;
+    try {
+      const name = manualForm.fullName.trim();
+      const res = await api.listStudentsPage(accessToken, { q: name, page: 1, pageSize: 20 });
+      const match = (res.data ?? []).find((st) => st.fullName.trim().toLowerCase() === name.toLowerCase() && st.dateOfBirth.slice(0, 10) === manualForm.dateOfBirth);
+      if (!match) return true;
+      return await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          "Already on your roster?",
+          `${match.fullName} with the same date of birth is already in ${classSections.find((c) => c.id === match.classSectionId)?.className ?? "your roster"}. Add them again?`,
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+            { text: "Add anyway", onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) }
+        );
+      });
+    } catch {
+      return true;
+    }
+  }
+
   async function saveManualStudent() {
     if (!accessToken || !classId) return;
     if (!manualV.submit()) return;
@@ -119,6 +149,7 @@ export function AddStudentScreen({ navigation, route }: Props) {
     setError(null);
     setAddedStudent(null);
     try {
+      if (!(await confirmIfDuplicate())) return;
       await api.createStudent(accessToken, {
         fullName: manualForm.fullName.trim(),
         dateOfBirth: manualForm.dateOfBirth,
@@ -231,7 +262,12 @@ export function AddStudentScreen({ navigation, route }: Props) {
 
   return (
     <Screen edges={["top", "bottom"]}>
-      <KeyboardAvoidingView style={styles.keyboardAvoidingView} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <View
+        ref={keyboard.ref}
+        onLayout={keyboard.onLayout}
+        collapsable={false}
+        style={[styles.keyboardAvoidingView, { paddingBottom: keyboard.keyboardVisible ? keyboard.overlap : 0 }]}
+      >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
             <Pressable
@@ -445,7 +481,7 @@ export function AddStudentScreen({ navigation, route }: Props) {
             </>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

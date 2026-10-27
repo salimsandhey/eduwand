@@ -208,6 +208,8 @@ export async function studentAuthRoutes(app: FastifyInstance) {
       return reply.code(404).send({ data: null, error: { code: "not_found", message: "Student not found for this email" } });
     }
 
+    await prisma.studentStub.update({ where: { id: student.id }, data: { lastLoginAt: new Date() } });
+
     const claims = { sub: student.id, role: "student", schoolId: student.schoolId, trustId: null, tv: student.tokenVersion };
     const accessToken = app.jwt.sign({ ...claims, type: "access" }, { expiresIn: ACCESS_TOKEN_EXPIRY });
     const refreshToken = app.jwt.sign({ ...claims, type: "refresh" }, { expiresIn: REFRESH_TOKEN_EXPIRY });

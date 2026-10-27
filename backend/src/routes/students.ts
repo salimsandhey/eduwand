@@ -8,6 +8,7 @@ import { requireRoles } from "../lib/rbac";
 import { PLATFORM_ADMIN_ROLE } from "../lib/roles";
 import { markOnboardingTaskComplete } from "../lib/onboarding";
 import { Validator } from "../lib/validation";
+import { parseStudentIds, parseStudentSort, studentOrderBy, studentSearchFilter } from "../lib/studentList";
 
 const MAX_SEAT_NUMBER = 40; // matches the reference clicker firmware/demo's cap
 
@@ -15,6 +16,13 @@ interface ListQuery {
   classSectionId?: string;
   page?: string;
   pageSize?: string;
+  // Matches name, guardian name or email. Sorting and searching happen here so the app can page.
+  q?: string;
+  sort?: string;
+}
+
+interface BulkRemoveBody {
+  studentIds?: string[];
 }
 
 interface CreateStudentBody {
@@ -133,17 +141,19 @@ export async function studentRoutes(app: FastifyInstance) {
         }
       }
 
+      const search = studentSearchFilter(request.query.q);
       const where = {
         schoolId: request.schoolId,
         status: "active",
         ...(classSectionFilter ? { classSectionId: classSectionFilter } : {}),
+        ...(search ? { AND: [search] } : {}),
       };
 
       const [items, totalCount] = await Promise.all([
         prisma.studentStub.findMany({
           where,
           include: { classSection: true },
-          orderBy: { admissionDate: "desc" },
+          orderBy: studentOrderBy(parseStudentSort(request.query.sort)),
           skip: (page - 1) * pageSize,
           take: pageSize,
         }),
@@ -153,6 +163,26 @@ export async function studentRoutes(app: FastifyInstance) {
       return { data: items, meta: { page, pageSize, totalCount } };
     }
   );
+
+  // Student count per class, in one query - the class list used to fetch every roster just to count it.
+  // A teacher only gets the classes they teach.
+  app.get("/students/counts", { onRequest: scoped(app) }, async (request) => {
+    const teacherClassIds =
+      request.user.role === "teacher"
+        ? (
+            await prisma.classSectionTeacher.findMany({
+              where: { teacherUserId: request.user.sub, classSection: { academicYear: { schoolId: request.schoolId } } },
+              select: { classSectionId: true },
+            })
+          ).map((a) => a.classSectionId)
+        : undefined;
+    const rows = await prisma.studentStub.groupBy({
+      by: ["classSectionId"],
+      where: { schoolId: request.schoolId, status: "active", ...(teacherClassIds ? { classSectionId: { in: teacherClassIds } } : {}) },
+      _count: { _all: true },
+    });
+    return { data: Object.fromEntries(rows.map((r) => [r.classSectionId, r._count._all])), meta: {} };
+  });
 
   app.get<{ Params: { id: string } }>(
     "/students/:id",
@@ -424,6 +454,33 @@ export async function studentRoutes(app: FastifyInstance) {
     }
 
     return { data: { updated, skipped }, meta: {} };
+  });
+
+  // Remove several students at once - the same soft delete as DELETE /students/:id, with the same per-class
+  // ownership check for teachers, and the same {removed, skipped} reporting as bulk-reassign.
+  app.post<{ Body: BulkRemoveBody }>("/students/bulk-remove", { onRequest: manageScoped(app) }, async (request, reply) => {
+    const ids = parseStudentIds(request.body?.studentIds);
+    if (!ids) {
+      return reply.code(400).send({ data: null, error: { code: "validation_error", message: "studentIds must be a list of 1 to 200 student ids" } });
+    }
+
+    let removed = 0;
+    const skipped: { studentId: string; reason: string }[] = [];
+    for (const studentId of ids) {
+      const student = await prisma.studentStub.findFirst({ where: { id: studentId, schoolId: request.schoolId, status: "active" } });
+      if (!student) {
+        skipped.push({ studentId, reason: "Not found" });
+        continue;
+      }
+      if (request.user.role === "teacher" && !(await resolveClassSectionForCaller(request.schoolId!, student.classSectionId, request.user))) {
+        skipped.push({ studentId, reason: "Not authorized for this student's class" });
+        continue;
+      }
+      await prisma.studentStub.update({ where: { id: student.id }, data: { status: "removed", tokenVersion: { increment: 1 }, updatedBy: request.user.sub } });
+      removed += 1;
+    }
+
+    return { data: { removed, skipped }, meta: {} };
   });
 
   // Soft delete only - see the schema comment on StudentStub.status. Removed
