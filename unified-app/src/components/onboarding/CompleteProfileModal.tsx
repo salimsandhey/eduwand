@@ -5,6 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useTheme } from "../../theme/ThemeContext";
 import { CurrentUser } from "../../api/client";
 import { ProfileItem, getMissingProfileItems } from "../../utils/profileCompletion";
+import { ToastHost } from "../../components/ToastHost";
 
 // Skip animation (ms): the card collapses into a glowing orb, the orb arcs
 // across to the avatar with a short comet tail, then bursts as it lands - the
@@ -363,6 +364,7 @@ export function CompleteProfileModal({ visible, user, imageSource, imageFillsFra
             ))
           : null}
       </View>
+      <ToastHost />
     </Modal>
   );
 }

@@ -23,6 +23,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { DatePicker } from "../../components/DatePicker";
@@ -52,6 +54,7 @@ import { capitalizeFirst } from "../../utils/text";
 import { FieldError } from "../../components/FieldError";
 import { useFormErrors } from "../../hooks/useForm";
 import { rules } from "../../utils/validation";
+import { ToastHost } from "../../components/ToastHost";
 
 const ACTIVITY_ICON: Record<ActivityType, keyof typeof Ionicons.glyphMap> = {
   stage_change: "swap-horizontal-outline",
@@ -226,6 +229,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "EnquiryDetail">;
 export function EnquiryDetailScreen({ route, navigation }: Props) {
   const { enquiryId } = route.params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, mode, cardShadow, pressedOpacity } = useTheme();
   const { stages } = usePipelineStages();
 
@@ -494,6 +498,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     setAdmissionBlockedMessage(null);
     try {
       await api.updateEnquiry(accessToken, enquiryId, { status });
+      toast.success("Status updated");
       await load();
     } catch (err) {
       const { message, isAdmissionBlocked } = describeStageError(err);
@@ -588,10 +593,11 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     setIsSavingVisitNote(true);
     try {
       await api.addEnquiryNote(accessToken, enquiryId, visitNote.trim(), "lead_note");
+      toast.success("Note added");
       setVisitNote("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add note");
+      toast.error(describeError(err, "Failed to add note"));
     } finally {
       setIsSavingVisitNote(false);
     }
@@ -612,6 +618,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     try {
       await api.addEnquiryNote(accessToken, enquiryId, `Visit scheduled for ${formatVisitDate(visitDateInput)}.`, "lead_note");
       await api.updateEnquiry(accessToken, enquiryId, { status: "visit_scheduled" });
+      toast.success("Visit scheduled");
       setVisitDateInput("");
       await load();
     } catch (err) {
@@ -633,10 +640,11 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     setIsSchedulingVisit(true);
     try {
       await api.addEnquiryNote(accessToken, enquiryId, `Visit rescheduled to ${formatVisitDate(visitDateInput)}.`, "lead_note");
+      toast.success("Visit rescheduled");
       setVisitDateInput("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to reschedule");
+      toast.error(describeError(err, "Failed to reschedule"));
     } finally {
       setIsSchedulingVisit(false);
     }
@@ -653,6 +661,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
         maxScore: interviewMaxScoreInput.trim() ? Number(interviewMaxScoreInput) : undefined,
         notes: interviewNotesInput.trim(),
       });
+      toast.success("Interview saved");
       setInterviewDateInput("");
       setInterviewScoreInput("");
       setInterviewMaxScoreInput("");
@@ -661,7 +670,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
       setShowInterviewForm(false);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save interview record");
+      toast.error(describeError(err, "Failed to save interview record"));
     } finally {
       setIsSavingInterview(false);
     }
@@ -672,10 +681,11 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     setIsAddingNote(true);
     try {
       await api.addEnquiryNote(accessToken, enquiryId, noteBody.trim(), "admission_note");
+      toast.success("Note added");
       setNoteBody("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add note");
+      toast.error(describeError(err, "Failed to add note"));
     } finally {
       setIsAddingNote(false);
     }
@@ -686,11 +696,12 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     if (!lostV.submit()) return;
     try {
       await api.updateEnquiry(accessToken, enquiryId, { status: "lost", lostReason: lostReasonInput.trim() });
+      toast.success("Marked as lost");
       setShowLostReasonFor(false);
       setLostReasonInput("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to change status");
+      toast.error(describeError(err, "Failed to change status"));
     }
   }
 
@@ -698,9 +709,10 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     if (!accessToken) return;
     try {
       await api.mergeEnquiry(accessToken, enquiryId, sourceId);
+      toast.success("Enquiries merged");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to merge");
+      toast.error(describeError(err, "Failed to merge"));
     }
   }
 
@@ -708,9 +720,10 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     if (!accessToken) return;
     try {
       await api.linkEnquiryFamily(accessToken, enquiryId, { sourceEnquiryId: sourceId });
+      toast.success("Linked as family");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to link family");
+      toast.error(describeError(err, "Failed to link family"));
     }
   }
 
@@ -719,9 +732,10 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     setIsSavingIntake(true);
     try {
       await api.updateEnquiry(accessToken, enquiryId, { formResponses: intakeResponses });
+      toast.success("Details saved");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save intake details");
+      toast.error(describeError(err, "Failed to save intake details"));
     } finally {
       setIsSavingIntake(false);
     }
@@ -742,11 +756,12 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
         templateId: taskTemplateId,
         dueAt: new Date(`${taskDueAt}T00:00:00`).toISOString(),
       });
+      toast.success("Follow-up created");
       closeTaskModal();
       setTaskDueAt("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create task");
+      toast.error(describeError(err, "Failed to create task"));
     } finally {
       setIsCreatingTask(false);
     }
@@ -756,9 +771,10 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
     if (!accessToken) return;
     try {
       await api.sendFollowUpTask(accessToken, taskId);
+      toast.success("Message sent");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send message");
+      toast.error(describeError(err, "Failed to send message"));
     }
   }
 
@@ -1953,6 +1969,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
             </ScrollView>
           </Animated.View>
         </View>
+        <ToastHost />
       </Modal>
 
       <Modal transparent animationType="none" visible={showAddTask} onRequestClose={closeTaskModal}>
@@ -2074,6 +2091,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
             </ScrollView>
           </Animated.View>
         </View>
+        <ToastHost />
       </Modal>
     </Screen>
   );

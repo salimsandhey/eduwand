@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -22,6 +24,7 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { 
 export function StudentProfileScreen({ navigation, route }: Props) {
   const { studentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [student, setStudent] = useState<StudentStub | null>(null);
@@ -72,9 +75,10 @@ export function StudentProfileScreen({ navigation, route }: Props) {
           if (!accessToken) return;
           try {
             await api.deleteStudent(accessToken, student.id);
+            toast.success("Student removed");
             navigation.goBack();
           } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to remove student");
+            toast.error(describeError(err, "Failed to remove student"));
           }
         },
       },
@@ -89,7 +93,7 @@ export function StudentProfileScreen({ navigation, route }: Props) {
       const fileName = `${student.fullName}-performance-report.pdf`.replace(/[^\w.-]+/g, "-");
       await downloadAndShareFile(api.studentPerformancePdfUrl(student.id), accessToken, fileName, "application/pdf", "Share performance report");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to download the report");
+      toast.error(describeError(err, "Failed to download the report"));
     } finally {
       setIsDownloading(false);
     }

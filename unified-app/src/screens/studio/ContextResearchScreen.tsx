@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { AiGenerationProgress, useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
@@ -85,6 +87,7 @@ function approvingLabel(candidate: ResearchCandidate): string {
 export function ContextResearchScreen({ route, navigation }: Props) {
   const { topicId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [job, setJob] = useState<ContextResearchJob | null>(null);
@@ -153,10 +156,11 @@ export function ContextResearchScreen({ route, navigation }: Props) {
     stopPolling();
     try {
       const created = await api.startContextResearch(accessToken, topicId);
+      toast.success("Research started");
       setJob(created);
       pollJob(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to start research");
+      toast.error(describeError(err, "Failed to start research"));
     }
   }
 
@@ -204,7 +208,7 @@ export function ContextResearchScreen({ route, navigation }: Props) {
       const updated = await api.setSavedVideoShared(accessToken, topicId, row.id, next);
       setSavedVideos((prev) => ({ ...prev, [videoId]: updated }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update sharing");
+      toast.error(describeError(err, "Failed to update sharing"));
     } finally {
       setSharingVideoIds((prev) => {
         const copy = new Set(prev);
@@ -226,9 +230,10 @@ export function ContextResearchScreen({ route, navigation }: Props) {
         thumbnailUrl: candidate.thumbnailUrl,
         duration: candidate.duration,
       });
+      toast.success("Video saved");
       setSavedVideos((prev) => ({ ...prev, [candidate.videoId!]: saved }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save video");
+      toast.error(describeError(err, "Failed to save video"));
     } finally {
       setSavingVideoIds((prev) => {
         const next = new Set(prev);
@@ -263,9 +268,10 @@ export function ContextResearchScreen({ route, navigation }: Props) {
 
     try {
       const updated = await api.approveContextResearchCandidate(accessToken, topicId, job.id, candidate.id);
+      toast.success("Source added");
       setJob(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add source");
+      toast.error(describeError(err, "Failed to add source"));
     } finally {
       clearInterval(trickle);
       approveTrickleRefs.current.delete(candidate.id);
@@ -286,7 +292,7 @@ export function ContextResearchScreen({ route, navigation }: Props) {
       const updated = await api.dismissContextResearchCandidate(accessToken, topicId, job.id, candidate.id);
       setJob(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove candidate");
+      toast.error(describeError(err, "Failed to remove candidate"));
     } finally {
       setCandidateBusy(candidate.id, false);
     }

@@ -7,6 +7,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { TeacherTabParamList, RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, radius, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -48,6 +49,7 @@ function getClassCardMeta(index: number) {
 
 export function MyClassesScreen({ navigation }: Props) {
   const { user, accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const tabBarClearance = useTabBarClearance();
   const handleTabBarScroll = useTabBarScrollHandler();
@@ -202,6 +204,7 @@ export function MyClassesScreen({ navigation }: Props) {
         sectionName,
       });
       await api.assignTeacherToClassSection(accessToken, user.schoolId, classSection.id, user.id);
+      toast.success("Class created");
 
       setShowAddClass(false);
       load();
@@ -227,6 +230,7 @@ export function MyClassesScreen({ navigation }: Props) {
     setAddSubjectError(null);
     try {
       await api.createSubject(accessToken, user.schoolId, { name });
+      toast.success("Subject added");
       setShowAddSubject(false);
       load();
     } catch (err) {

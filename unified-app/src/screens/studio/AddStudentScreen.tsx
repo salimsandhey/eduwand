@@ -9,6 +9,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -47,6 +49,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function AddStudentScreen({ navigation, route }: Props) {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   // The scroll area sits inside <Screen edges={["top", "bottom"]}>, above the navigation bar.
   const keyboard = useKeyboardOverlap({ bottomInset: useSafeAreaInsets().bottom });
@@ -158,11 +161,12 @@ export function AddStudentScreen({ navigation, route }: Props) {
         guardianContact: manualForm.guardianContact.trim(),
         email: manualForm.email.trim(),
       });
+      toast.success(`${manualForm.fullName.trim()} added`);
       setAddedStudent(manualForm.fullName.trim());
       setManualForm(EMPTY_MANUAL_FORM);
       manualV.clear();
     } catch (err) {
-      if (!manualV.applyServerError(err)) setError(err instanceof Error ? err.message : "Failed to add student");
+      if (!manualV.applyServerError(err)) toast.error(describeError(err, "Failed to add student"));
     } finally {
       setIsSavingManual(false);
     }
@@ -232,8 +236,10 @@ export function AddStudentScreen({ navigation, route }: Props) {
         res.skipped.forEach((s) => reasons.push(`Row ${items[s.row - 1]?.row ?? s.row}: ${s.reason}`));
       }
       setUploadResult({ created, skipped, reasons: reasons.slice(0, 5) });
+      if (created > 0) toast.success(`${created} student${created === 1 ? "" : "s"} added${skipped ? `, ${skipped} skipped` : ""}`);
+      else toast.error("No students were added - check the file");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload students");
+      toast.error(describeError(err, "Failed to upload students"));
     } finally {
       setIsUploadingCsv(false);
     }
@@ -252,9 +258,10 @@ export function AddStudentScreen({ navigation, route }: Props) {
     setDecidingId(id);
     try {
       await api.decideClassJoinRequest(accessToken, id, { decision });
+      toast.success(decision === "approved" ? "Request approved" : "Request declined");
       await loadRequests();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to decide request");
+      toast.error(describeError(err, "Failed to decide request"));
     } finally {
       setDecidingId(null);
     }

@@ -11,6 +11,7 @@ import { BlinkingMascot } from "./BlinkingMascot";
 import { api, AssistantAction, AssistantLink, AssistantMessage } from "../api/client";
 import { AI_ASSISTANT_NAME } from "../constants/brand";
 import { AIWandName, withAIWandName } from "./AIWandName";
+import { ToastHost } from "./ToastHost";
 
 // Local-only bubbles (greeting, send errors) share the server message shape so
 // one renderer handles everything; they are never persisted.
@@ -535,6 +536,7 @@ export function AiAssistChatModal({ visible, onClose }: { visible: boolean; onCl
           </View>
         </Animated.View>
       </View>
+      <ToastHost />
     </Modal>
   );
 }

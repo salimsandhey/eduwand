@@ -3,6 +3,8 @@ import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, StyleS
 import { Ionicons } from "@expo/vector-icons";
 import { SheetModal } from "./SheetModal";
 import { useTheme } from "../theme/ThemeContext";
+import { useToast } from "../context/ToastContext";
+import { describeError } from "../utils/errorMessage";
 import { spacing, radius } from "../theme/tokens";
 import { api, ClassSection, DeletedClassSection } from "../api/client";
 import { downloadClassBackup } from "../utils/classBackup";
@@ -37,6 +39,7 @@ interface ClassOptionsSheetProps {
 // typing the class name.
 export function ClassOptionsSheet({ classSection, schoolId, accessToken, onClose, onDeleted }: ClassOptionsSheetProps) {
   const { colors, pressedOpacity } = useTheme();
+  const toast = useToast();
   const [step, setStep] = useState<"menu" | "confirm">("menu");
   const [typedName, setTypedName] = useState("");
   const [isBackingUp, setIsBackingUp] = useState(false);
@@ -59,7 +62,7 @@ export function ClassOptionsSheet({ classSection, schoolId, accessToken, onClose
       await downloadClassBackup(accessToken, schoolId, classSection);
       setHasBackup(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the backup");
+      toast.error(describeError(err, "Could not create the backup"));
     } finally {
       setIsBackingUp(false);
     }
@@ -73,7 +76,7 @@ export function ClassOptionsSheet({ classSection, schoolId, accessToken, onClose
       await api.deleteClassSection(accessToken, schoolId, classSection.id, typedName);
       onDeleted();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete the class");
+      toast.error(describeError(err, "Could not delete the class"));
     } finally {
       setIsDeleting(false);
     }
@@ -179,6 +182,7 @@ interface DeletedClassesSheetProps {
 // classes still inside their 30-day window.
 export function DeletedClassesSheet({ visible, schoolId, accessToken, onClose, onRestored }: DeletedClassesSheetProps) {
   const { colors, pressedOpacity } = useTheme();
+  const toast = useToast();
   const [items, setItems] = useState<DeletedClassSection[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -212,7 +216,7 @@ export function DeletedClassesSheet({ visible, schoolId, accessToken, onClose, o
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      toast.error(describeError(err, "Something went wrong"));
     } finally {
       setBusyId(null);
     }
@@ -221,6 +225,7 @@ export function DeletedClassesSheet({ visible, schoolId, accessToken, onClose, o
   const restore = (c: DeletedClassSection) =>
     run(c.id, async () => {
       await api.restoreClassSection(accessToken, schoolId, c.id);
+      toast.success("Class restored");
       await load();
       onRestored();
     });
@@ -235,6 +240,7 @@ export function DeletedClassesSheet({ visible, schoolId, accessToken, onClose, o
     purgeTarget &&
     run(purgeTarget.id, async () => {
       await api.permanentlyDeleteClassSection(accessToken, schoolId, purgeTarget.id, { confirmName: typedName, skipBackup: skipBackup || undefined });
+      toast.success("Class deleted permanently");
       setPurgeTarget(null);
       await load();
     });

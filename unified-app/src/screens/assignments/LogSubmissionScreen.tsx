@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, AssignmentDetail, StudentStub } from "../../api/client";
@@ -20,6 +22,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "LogSubmission">;
 export function LogSubmissionScreen({ route, navigation }: Props) {
   const { assignmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
@@ -59,9 +62,10 @@ export function LogSubmissionScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.createSubmission(accessToken, { assignmentId, studentStubId: submittingStudentId, answers });
+      toast.success("Submission logged");
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to log submission");
+      toast.error(describeError(err, "Failed to log submission"));
     } finally {
       setIsLoggingSubmission(false);
     }

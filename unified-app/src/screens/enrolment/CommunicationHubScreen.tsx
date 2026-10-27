@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -30,6 +32,7 @@ const AVATAR_SIZE = 42;
 
 export function CommunicationHubScreen({ navigation }: Props) {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [section, setSection] = useState<Section>("student");
@@ -79,9 +82,10 @@ export function CommunicationHubScreen({ navigation }: Props) {
     setError(null);
     try {
       await api.holdParentUpdate(accessToken, id);
+      toast.success("Update held back");
       setPendingUpdates(await api.listPendingParentUpdates(accessToken));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to hold update");
+      toast.error(describeError(err, "Failed to hold update"));
     }
   }
 

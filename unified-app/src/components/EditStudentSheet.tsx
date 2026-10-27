@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { describeError } from "../utils/errorMessage";
 import { useTheme } from "../theme/ThemeContext";
 import { SheetModal } from "./SheetModal";
 import { DatePicker } from "./DatePicker";
@@ -29,6 +31,7 @@ interface Props {
 // The edit-details form for one student, shared by the roster and the student profile.
 export function EditStudentSheet({ student, classSections, onClose, onSaved }: Props) {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors } = useTheme();
   const [form, setForm] = useState(EMPTY_FORM);
   const [classId, setClassId] = useState<string | null>(null);
@@ -77,9 +80,10 @@ export function EditStudentSheet({ student, classSections, onClose, onSaved }: P
         guardianContact: form.guardianContact.trim(),
         email: form.email.trim().toLowerCase(),
       });
+      toast.success("Student updated");
       onSaved(updated);
     } catch (err) {
-      if (!v.applyServerError(err)) setError(err instanceof Error ? err.message : "Failed to save changes");
+      if (!v.applyServerError(err)) toast.error(describeError(err, "Failed to save changes"));
     } finally {
       setIsSaving(false);
     }

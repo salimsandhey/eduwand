@@ -7,6 +7,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, AttainmentReportRecord, SubjectAttainmentReport, GenerationOutputType } from "../../api/client";
@@ -42,6 +44,7 @@ export function AttainmentReportScreen({ route, navigation }: Props) {
   const params = route.params;
   const isTopicMode = "topicId" in params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [topicReport, setTopicReport] = useState<AttainmentReportRecord | null>(null);
@@ -98,7 +101,7 @@ export function AttainmentReportScreen({ route, navigation }: Props) {
         setError(`Report saved to ${fileUri}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export report");
+      toast.error(describeError(err, "Failed to export report"));
     } finally {
       setIsExportingPdf(false);
     }
@@ -348,6 +351,7 @@ type ObjectiveAttainment = AttainmentReportRecord["objectiveAttainment"][number]
 
 function ObjectiveAttainmentRow({ objective, colors, onSaved }: { objective: ObjectiveAttainment; colors: ReturnType<typeof useTheme>["colors"]; onSaved: (benchmarkPercent: number) => void }) {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const style = objective.bloomsStage ? LEARNING_STAGE_STYLE[objective.bloomsStage] : null;
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(String(Math.round(objective.benchmarkPercent)));
@@ -359,10 +363,12 @@ function ObjectiveAttainmentRow({ objective, colors, onSaved }: { objective: Obj
     setIsSaving(true);
     try {
       await api.updateTopicObjectiveBenchmark(accessToken, objective.id, value);
+      toast.success("Benchmark saved");
       onSaved(value);
       setIsEditing(false);
-    } catch {
-      // Silently keep the editor open - the value just wasn't saved.
+    } catch (err) {
+      // Keep the editor open so the value isn't lost, and say it wasn't saved.
+      toast.error(describeError(err, "Couldn't save the benchmark"));
     } finally {
       setIsSaving(false);
     }

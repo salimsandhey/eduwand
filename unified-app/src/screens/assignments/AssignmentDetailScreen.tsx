@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -22,6 +24,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "AssignmentDetail">;
 export function AssignmentDetailScreen({ route, navigation }: Props) {
   const { assignmentId } = route.params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
@@ -87,13 +90,14 @@ export function AssignmentDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.publishAssignment(accessToken, assignment.id, confirmUnverified);
+      toast.success("Assignment published");
       setPublishWarning(null);
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.code === "unverified_answers") {
         setPublishWarning(err.message);
       } else {
-        setError(err instanceof Error ? err.message : "Failed to publish");
+        toast.error(describeError(err, "Failed to publish"));
       }
       return false;
     } finally {
@@ -151,6 +155,7 @@ export function AssignmentDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.unpublishAssignment(accessToken, assignment.id);
+      toast.success("Assignment unpublished");
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to unpublish";
@@ -179,9 +184,10 @@ export function AssignmentDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.deleteAssignment(accessToken, assignment.id);
+      toast.success("Assignment deleted");
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete");
+      toast.error(describeError(err, "Failed to delete"));
       setShowDeleteConfirm(false);
     } finally {
       setIsDeleting(false);

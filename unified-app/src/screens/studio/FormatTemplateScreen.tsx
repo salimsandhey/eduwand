@@ -10,7 +10,8 @@ import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
 import { ColorPickerModal } from "../../components/ColorPickerModal";
-import { Toast } from "../../components/Toast";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { api } from "../../api/client";
 
 // Quick presets - the "palette" swatch next to them opens the full
@@ -31,13 +32,13 @@ type Props = NativeStackScreenProps<RootStackParamList, "FormatTemplate">;
 
 export function FormatTemplateScreen({ navigation }: Props) {
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity } = useTheme();
 
   const [templateBody, setTemplateBody] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [pickedLogo, setPickedLogo] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
@@ -45,7 +46,6 @@ export function FormatTemplateScreen({ navigation }: Props) {
   const [secondaryColor, setSecondaryColor] = useState<string | null>(null);
   const [isSavingBranding, setIsSavingBranding] = useState(false);
   const [brandingError, setBrandingError] = useState<string | null>(null);
-  const [brandingSaved, setBrandingSaved] = useState(false);
   const [colorPickerTarget, setColorPickerTarget] = useState<"primary" | "secondary" | null>(null);
 
   const load = useCallback(async () => {
@@ -75,12 +75,11 @@ export function FormatTemplateScreen({ navigation }: Props) {
     if (!accessToken || !user?.schoolId || !templateBody.trim()) return;
     setIsSaving(true);
     setError(null);
-    setSaved(false);
     try {
       await api.saveFormatTemplate(accessToken, user.schoolId, "generation", templateBody.trim());
-      setSaved(true);
+      toast.success("Format saved");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save format template");
+      toast.error(describeError(err, "Couldn't save the format"));
     } finally {
       setIsSaving(false);
     }
@@ -96,7 +95,6 @@ export function FormatTemplateScreen({ navigation }: Props) {
     if (!result.canceled && result.assets?.[0]) {
       const asset = result.assets[0];
       setPickedLogo({ uri: asset.uri, name: asset.fileName ?? "logo.jpg", mimeType: asset.mimeType ?? "image/jpeg" });
-      setBrandingSaved(false);
     }
   }
 
@@ -104,7 +102,6 @@ export function FormatTemplateScreen({ navigation }: Props) {
     if (!accessToken || !user?.schoolId) return;
     setIsSavingBranding(true);
     setBrandingError(null);
-    setBrandingSaved(false);
     try {
       const updated = await api.saveSchoolBranding(accessToken, user.schoolId, {
         logo: pickedLogo ?? undefined,
@@ -115,9 +112,9 @@ export function FormatTemplateScreen({ navigation }: Props) {
       setPrimaryColor(updated.primaryColor);
       setSecondaryColor(updated.secondaryColor);
       setPickedLogo(null);
-      setBrandingSaved(true);
+      toast.success("Branding saved");
     } catch (err) {
-      setBrandingError(err instanceof Error ? err.message : "Failed to save branding");
+      toast.error(describeError(err, "Couldn't save the branding"));
     } finally {
       setIsSavingBranding(false);
     }
@@ -195,7 +192,7 @@ export function FormatTemplateScreen({ navigation }: Props) {
                 {BRAND_COLOR_PALETTE.map((c) => (
                   <Pressable
                     key={c}
-                    onPress={() => { setPrimaryColor(c); setBrandingSaved(false); }}
+                    onPress={() => setPrimaryColor(c)}
                     style={({ pressed }) => [styles.colorSwatch, { backgroundColor: c, borderColor: primaryColor === c ? colors.textPrimary : "transparent" }, pressed && { opacity: pressedOpacity }]}
                   >
                     {primaryColor === c ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
@@ -216,7 +213,7 @@ export function FormatTemplateScreen({ navigation }: Props) {
                 {BRAND_COLOR_PALETTE.map((c) => (
                   <Pressable
                     key={c}
-                    onPress={() => { setSecondaryColor(c); setBrandingSaved(false); }}
+                    onPress={() => setSecondaryColor(c)}
                     style={({ pressed }) => [styles.colorSwatch, { backgroundColor: c, borderColor: secondaryColor === c ? colors.textPrimary : "transparent" }, pressed && { opacity: pressedOpacity }]}
                   >
                     {secondaryColor === c ? <Ionicons name="checkmark" size={16} color="#fff" /> : null}
@@ -254,13 +251,10 @@ export function FormatTemplateScreen({ navigation }: Props) {
         onSelect={(hex) => {
           if (colorPickerTarget === "primary") setPrimaryColor(hex);
           else if (colorPickerTarget === "secondary") setSecondaryColor(hex);
-          setBrandingSaved(false);
           setColorPickerTarget(null);
         }}
       />
 
-      <Toast visible={saved} message="Format saved" />
-      <Toast visible={brandingSaved} message="Branding saved" />
     </Screen>
   );
 }

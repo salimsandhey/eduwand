@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -24,6 +26,7 @@ function roleLabel(role: string): string {
 export function PresentationOutlineReviewScreen({ route, navigation }: Props) {
   const { generationId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity, cardShadow } = useTheme();
 
   const [loading, setLoading] = useState(true);
@@ -71,7 +74,7 @@ export function PresentationOutlineReviewScreen({ route, navigation }: Props) {
       await api.confirmPresentationOutline(accessToken, generationId);
       navigation.replace("GenerationReview", { generationId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not generate the deck");
+      toast.error(describeError(err, "Could not generate the deck"));
     } finally {
       setIsConfirming(false);
     }

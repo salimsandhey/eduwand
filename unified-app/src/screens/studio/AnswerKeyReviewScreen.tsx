@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -17,6 +19,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "AnswerKeyReview">;
 export function AnswerKeyReviewScreen({ route, navigation }: Props) {
   const { assignmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
@@ -61,7 +64,7 @@ export function AnswerKeyReviewScreen({ route, navigation }: Props) {
       setEntries(keys);
       setDrafts(Object.fromEntries(keys.map((k) => [k.id, stripBoldMarkers(k.teacherVerifiedAnswer ?? k.aiAnswer)])));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate answer key");
+      toast.error(describeError(err, "Failed to generate answer key"));
     } finally {
       setIsGenerating(false);
     }
@@ -75,10 +78,11 @@ export function AnswerKeyReviewScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.updateAnswerKeyEntry(accessToken, entry.id, { teacherVerifiedAnswer: draft.trim() });
+      toast.success("Answer saved");
       setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       setEditingId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save");
+      toast.error(describeError(err, "Failed to save"));
     } finally {
       setSavingId(null);
     }

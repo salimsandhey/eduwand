@@ -6,6 +6,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -126,6 +128,7 @@ interface PageRange {
 export function GenerationSetupScreen({ route, navigation }: Props) {
   const { topicId } = route.params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const [outputType, setOutputType] = useState<GenerationOutputType>("lesson_plan");
   const [language, setLanguage] = useState(LANGUAGES[0]);
@@ -299,7 +302,7 @@ export function GenerationSetupScreen({ route, navigation }: Props) {
       });
       navigation.replace("GenerationReview", { generationId: generation.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Generation failed");
+      toast.error(describeError(err, "Generation failed"));
     } finally {
       setIsGenerating(false);
     }

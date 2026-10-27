@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RootStackParamList } from "../../navigation/types";
 import { useKeyboardOverlap } from "../../hooks/useKeyboardOverlap";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, AssignmentQuestion } from "../../api/client";
@@ -21,6 +23,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "StudentAssignmentSubmit
 export function StudentAssignmentSubmitScreen({ route, navigation }: Props) {
   const { assignmentId, questions, personalisedQuestions, title } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   // The container sits inside <Screen edges={[..., "bottom"]}>, above the navigation bar.
   const keyboard = useKeyboardOverlap({ bottomInset: useSafeAreaInsets().bottom });
@@ -82,7 +85,7 @@ export function StudentAssignmentSubmitScreen({ route, navigation }: Props) {
       }
       setIsDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Submission failed");
+      toast.error(describeError(err, "Submission failed"));
     } finally {
       setIsSubmitting(false);
     }

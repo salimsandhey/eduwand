@@ -3,6 +3,8 @@ import { View, Text, TextInput, Pressable, StyleSheet, FlatList, ActivityIndicat
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { api, CommunicationMessage, StudentMessagingContext, StudentMessagingTeacher } from "../../api/client";
 import { Screen } from "../../components/Screen";
@@ -91,6 +93,7 @@ function TeacherAvatar({ teacher, size }: { teacher: StudentMessagingTeacher | u
 export function StudentMessagesScreen() {
   const { accessToken } = useAuth();
   const { colors, cardShadow, pressedOpacity } = useTheme();
+  const toast = useToast();
   const [messages, setMessages] = useState<CommunicationMessage[]>([]);
   const [context, setContext] = useState<StudentMessagingContext | null>(null);
   const [tab, setTab] = useState<Tab>("teacher");
@@ -182,7 +185,7 @@ export function StudentMessagesScreen() {
       addMessage(await api.sendStudentCommunication(accessToken, body));
       setDraft("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send");
+      toast.error(describeError(err, "Failed to send"));
     } finally {
       setIsSending(false);
     }

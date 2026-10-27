@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -12,6 +14,7 @@ import { Screen } from "../../components/Screen";
 import { api, AssignmentQuestion, AnswerKeyEntry, QuestionDifficulty, AssignmentDetail } from "../../api/client";
 import { sanitizeQuestion } from "./questionText";
 import { stripBoldMarkers } from "../studio/generation/richText";
+import { ToastHost } from "../../components/ToastHost";
 
 type Props = NativeStackScreenProps<RootStackParamList, "AssignmentDraftReview">;
 
@@ -31,6 +34,7 @@ function answerTextFor(entry: AnswerKeyEntry | undefined): string {
 export function AssignmentDraftReviewScreen({ route, navigation }: Props) {
   const { assignmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
@@ -198,7 +202,7 @@ export function AssignmentDraftReviewScreen({ route, navigation }: Props) {
       const entry = keys.find((k) => k.questionId === questionId);
       setAnswerTextById((prev) => ({ ...prev, [questionId]: stripBoldMarkers(entry?.aiAnswer ?? prev[questionId] ?? "") }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Regenerate failed");
+      toast.error(describeError(err, "Regenerate failed"));
     } finally {
       setRegeneratingId(null);
     }
@@ -271,9 +275,10 @@ export function AssignmentDraftReviewScreen({ route, navigation }: Props) {
         }
       }
 
+      toast.success("Assignment saved");
       navigation.replace("AssignmentDetail", { assignmentId });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save assignment");
+      toast.error(describeError(err, "Failed to save assignment"));
     } finally {
       setIsSaving(false);
     }
@@ -556,6 +561,7 @@ export function AssignmentDraftReviewScreen({ route, navigation }: Props) {
             </Pressable>
           </View>
         </View>
+        <ToastHost />
       </Modal>
     </Screen>
   );

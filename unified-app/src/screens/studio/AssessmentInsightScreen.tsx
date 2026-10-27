@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, Assessment, AssessmentInsight } from "../../api/client";
@@ -20,6 +22,7 @@ const BAND_META: Record<"level_1" | "level_2" | "level_3", { label: string; colo
 export function AssessmentInsightScreen({ route, navigation }: Props) {
   const { assessmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assessment, setAssessment] = useState<Assessment | null>(null);
@@ -55,9 +58,10 @@ export function AssessmentInsightScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.releaseAssessmentResults(accessToken, assessment.id);
+      toast.success("Results released to students");
       setAssessment(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to release results");
+      toast.error(describeError(err, "Failed to release results"));
     } finally {
       setIsReleasing(false);
     }

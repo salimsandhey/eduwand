@@ -6,6 +6,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { StudentAvatar } from "../../components/StudentAvatar";
@@ -48,6 +50,7 @@ function ocrLines(raw: string, questionIds: string[]): string[] {
 export function GradingReviewScreen({ route }: Props) {
   const { assignmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   // The scroll area sits inside <Screen edges={["bottom"]}>, above the navigation bar.
   const keyboard = useKeyboardOverlap({ bottomInset: useSafeAreaInsets().bottom });
@@ -99,9 +102,10 @@ export function GradingReviewScreen({ route }: Props) {
     setError(null);
     try {
       await api.gradeSubmission(accessToken, submissionId, { regrade });
+      toast.success(regrade ? "Graded again" : "Graded");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Grading failed");
+      toast.error(describeError(err, "Grading failed"));
     } finally {
       setBusyId(null);
     }
@@ -126,9 +130,10 @@ export function GradingReviewScreen({ route }: Props) {
     setError(null);
     try {
       await api.updateGrade(accessToken, gradeId, {});
+      toast.success("Grade accepted");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to accept grade");
+      toast.error(describeError(err, "Failed to accept grade"));
     } finally {
       setBusyId(null);
     }
@@ -173,9 +178,10 @@ export function GradingReviewScreen({ route }: Props) {
         questionOverrides: questionOverrides.length > 0 ? questionOverrides : undefined,
       });
       setOverridingSubmissionId(null);
+      toast.success("Grade updated");
       load();
     } catch (err) {
-      if (!overrideV.applyServerError(err)) setError(err instanceof Error ? err.message : "Failed to override grade");
+      if (!overrideV.applyServerError(err)) toast.error(describeError(err, "Failed to override grade"));
     } finally {
       setBusyId(null);
     }
@@ -186,10 +192,11 @@ export function GradingReviewScreen({ route }: Props) {
     setIsReleasing(true);
     setError(null);
     try {
-      await api.releaseGrades(accessToken, assignmentId);
+      const released = await api.releaseGrades(accessToken, assignmentId);
+      toast.success(`${released.releasedCount} grade${released.releasedCount === 1 ? "" : "s"} released to students`);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to release grades");
+      toast.error(describeError(err, "Failed to release grades"));
     } finally {
       setIsReleasing(false);
     }

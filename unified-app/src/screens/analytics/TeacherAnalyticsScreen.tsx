@@ -6,6 +6,8 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../theme/ThemeContext";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { Screen } from "../../components/Screen";
 import { StudentAvatar } from "../../components/StudentAvatar";
 import { SheetModal } from "../../components/SheetModal";
@@ -41,6 +43,7 @@ export function TeacherAnalyticsScreen() {
   const tabBarClearance = useTabBarClearance();
   const handleTabBarScroll = useTabBarScrollHandler();
   const { accessToken } = useAuth();
+  const toast = useToast();
   const [classSections, setClassSections] = useState<ClassSection[]>([]);
   const [classSectionId, setClassSectionId] = useState<string | null>(null);
   const [analytics, setAnalytics] = useState<ClassAnalytics | null>(null);
@@ -146,7 +149,7 @@ export function TeacherAnalyticsScreen() {
         setError(`Report saved to ${fileUri}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export report");
+      toast.error(describeError(err, "Failed to export report"));
     }
   }
 

@@ -5,6 +5,8 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { radius } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -28,6 +30,7 @@ function displayClassName(className: string, sectionName: string) {
 export function TopicListScreen({ navigation, route }: Props) {
   const { classSectionId, className, sectionName } = route.params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const keyboardHeight = useKeyboardHeight();
   const { height: windowHeight } = useWindowDimensions();
@@ -120,11 +123,12 @@ export function TopicListScreen({ navigation, route }: Props) {
     setError(null);
     try {
       const topic = await api.createTopic(accessToken, { classSectionId, subject: subject.trim(), name: name.trim() });
+      toast.success("Topic created");
       setShowNewTopic(false);
       setName("");
       navigation.navigate("TopicDetail", { topicId: topic.id });
     } catch (err) {
-      if (!topicV.applyServerError(err)) setError(err instanceof Error ? err.message : "Failed to create topic");
+      if (!topicV.applyServerError(err)) toast.error(describeError(err, "Failed to create topic"));
     } finally {
       setIsCreating(false);
     }

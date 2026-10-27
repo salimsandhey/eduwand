@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { Stepper } from "../../components/Stepper";
@@ -62,6 +64,7 @@ function MixDots({ mix }: { mix: Record<string, number> }) {
 export function PersonalisationReviewScreen({ route, navigation }: Props) {
   const { assignmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
@@ -103,10 +106,11 @@ export function PersonalisationReviewScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.decidePersonalisationSuggestion(accessToken, id, { status, appliedMix });
+      toast.success("Decision saved");
       setExpandedId(null);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to record decision");
+      toast.error(describeError(err, "Failed to record decision"));
     } finally {
       setBusyId(null);
     }

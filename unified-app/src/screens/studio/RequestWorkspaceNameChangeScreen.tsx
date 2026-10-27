@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -21,6 +23,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "RequestWorkspaceNameCha
 
 export function RequestWorkspaceNameChangeScreen({ navigation }: Props) {
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity } = useTheme();
 
   const [school, setSchool] = useState<SchoolSummary | null>(null);
@@ -56,9 +59,10 @@ export function RequestWorkspaceNameChangeScreen({ navigation }: Props) {
         requestedName: requestedName.trim(),
         note: note.trim() || undefined,
       });
+      toast.success("Request sent to your admin");
       setSubmitted(true);
     } catch (err) {
-      if (!v.applyServerError(err)) setError(err instanceof Error ? err.message : "Failed to submit request");
+      if (!v.applyServerError(err)) toast.error(describeError(err, "Failed to submit request"));
     } finally {
       setIsSaving(false);
     }

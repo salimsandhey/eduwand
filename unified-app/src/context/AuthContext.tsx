@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import * as SecureStore from "expo-secure-store";
+import { useToast } from "./ToastContext";
 import { api, AuthTokens, CurrentUser, StudentOtpMatch, UpdateProfileInput, setSessionHandlers } from "../api/client";
 
 const ACCESS_TOKEN_KEY = "eduwand_access_token";
@@ -54,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isRestoring, setIsRestoring] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
   const [selectionToken, setSelectionToken] = useState<string | null>(null);
 
   // Registered once so any API call anywhere in the app can silently refresh
@@ -68,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         persistTokens(tokens).catch(() => {});
       },
       onSessionExpired: () => {
+        toast.info("Your session expired. Please sign in again.");
         setUser(null);
         setAccessToken(null);
         setRefreshToken(null);
@@ -227,6 +230,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!accessToken) throw new Error("Not signed in");
     const updated = await api.updateProfile(accessToken, input);
     setUser(updated);
+    toast.success("Profile saved");
   }
 
   async function changePassword(currentPassword: string, newPassword: string) {
@@ -239,24 +243,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRefreshToken(tokens.refreshToken);
       await persistTokens(tokens);
     }
+    toast.success("Password changed");
   }
 
   async function uploadProfilePhoto(file: { uri: string; name: string; mimeType: string }) {
     if (!accessToken) throw new Error("Not signed in");
     const updated = await api.uploadMyPhoto(accessToken, file);
     setUser(updated);
+    toast.success("Photo updated");
   }
 
   async function setProfileAvatar(avatarKey: string) {
     if (!accessToken) throw new Error("Not signed in");
     const updated = await api.setMyAvatar(accessToken, avatarKey);
     setUser(updated);
+    toast.success("Avatar updated");
   }
 
   async function removeProfilePhoto() {
     if (!accessToken) throw new Error("Not signed in");
     const updated = await api.removeMyPhoto(accessToken);
     setUser(updated);
+    toast.success("Photo removed");
   }
 
   async function deleteAccount(password: string) {

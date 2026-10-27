@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, Topic, TopicDetail, ContextSource } from "../../api/client";
@@ -24,6 +26,7 @@ const SOURCE_TYPE_ICONS: Record<ContextSource["sourceType"], keyof typeof Ionico
 export function ImportContextScreen({ route, navigation }: Props) {
   const { topicId } = route.params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [currentTopic, setCurrentTopic] = useState<TopicDetail | null>(null);
@@ -79,9 +82,10 @@ export function ImportContextScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.importTopicContext(accessToken, topicId, { sourceTopicId: sourceTopic.id, contextSourceIds: selectedIds });
+      toast.success("Context imported");
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed");
+      toast.error(describeError(err, "Import failed"));
     } finally {
       setIsImporting(false);
     }

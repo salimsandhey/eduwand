@@ -39,6 +39,21 @@ these instead; every one of them reads live insets or live measurements.
 - Use an `inverted` FlatList (newest first) so the latest message stays pinned to the bottom. Do not
   rely on `scrollToEnd` timing.
 
+**Telling the user an action worked or failed (toasts)**
+- Use the global toast, not a per-screen "saved" flag: `const toast = useToast()`
+  ([ToastContext.tsx](unified-app/src/context/ToastContext.tsx)). `toast.success("Grades released")`,
+  `toast.error(describeError(err, "Couldn't release grades"))` (`describeError` is in
+  [errorMessage.ts](unified-app/src/utils/errorMessage.ts): it uses the server's message when it is short and
+  specific, and says "can't reach the server" when offline). `useToastAction()` wraps try/catch for one-tap actions.
+- Every write action (create / update / delete / send / release / publish) must end in a success toast or a
+  navigation that makes the result obvious - and its failure must toast, never be swallowed in an empty `catch`.
+- Keep these inline instead: field validation, and "couldn't load this screen" (needs a Retry, not a toast).
+  Keep `Alert.alert` for confirmations before destructive actions.
+- A native `<Modal>` covers the app-level toast. `SheetModal`, `ConfirmModal` and the other action modals already
+  render their own `<ToastHost />`; a new custom modal that performs actions must too.
+- Don't position your own toast near the bottom: the host sits under the status bar so it never collides with the
+  keyboard, tab bar, nav bar or a floating button.
+
 **Titles**
 - A screen shows its title once. If you hide the native header, render the title in the screen's own
   top bar; do not repeat it as a page heading under a native header.

@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -36,6 +38,7 @@ function nextYearWindow(current: AcademicYear | null): { label: string; startDat
 
 export function StartNewAcademicYearScreen({ navigation }: Props) {
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity } = useTheme();
 
   const [currentYear, setCurrentYear] = useState<AcademicYear | null>(null);
@@ -102,9 +105,10 @@ export function StartNewAcademicYearScreen({ navigation }: Props) {
         endDate,
         copyFromAcademicYearId: currentYear.id,
       });
+      toast.success("New academic year started");
       setSubmitted({ label: label.trim(), carried: currentClasses.length });
     } catch (err) {
-      if (!v.applyServerError(err)) setError(err instanceof Error ? err.message : "Failed to start the new academic year");
+      if (!v.applyServerError(err)) toast.error(describeError(err, "Failed to start the new academic year"));
     } finally {
       setIsSaving(false);
     }

@@ -8,6 +8,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -110,6 +112,7 @@ function contentStats(content: StructuredGenerationContent | null): string[] {
 export function GenerationReviewScreen({ route, navigation }: Props) {
   const { generationId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -176,12 +179,13 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.editGeneration(accessToken, generationId, draft.trim());
+      toast.success("Changes saved");
       setGeneration(updated);
       setIsEditing(false);
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save");
+      toast.error(describeError(err, "Failed to save"));
     } finally {
       setIsSaving(false);
     }
@@ -196,11 +200,12 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
       setIsSaving(true);
       try {
         const updated = await api.editGeneration(accessToken, generationId, JSON.stringify(next));
+        toast.success("Changes saved");
         setGeneration(updated);
         setSavedNotice(true);
         setTimeout(() => setSavedNotice(false), 2000);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save");
+        toast.error(describeError(err, "Failed to save"));
       } finally {
         setIsSaving(false);
       }
@@ -219,8 +224,9 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     try {
       const updated = await api.setSessionProgress(accessToken, generation.id, session, completed);
       setGeneration(updated);
-    } catch {
+    } catch (err) {
       setGeneration((g) => (g ? { ...g, completedSessions: prev } : g));
+      toast.error(describeError(err, "Couldn't save your progress"));
     }
   }
 
@@ -234,8 +240,9 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     try {
       const updated = await api.setLessonItemProgress(accessToken, generation.id, itemKey, completed);
       setGeneration(updated);
-    } catch {
+    } catch (err) {
       setGeneration((g) => (g ? { ...g, completedLessonItems: prev } : g));
+      toast.error(describeError(err, "Couldn't save your progress"));
     }
   }
 
@@ -250,7 +257,7 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
       setStructuredContent(parseGenerationContent(updated.outputType, raw));
       setDraft(raw);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Retry failed");
+      toast.error(describeError(err, "Retry failed"));
     } finally {
       setIsRetrying(false);
     }
@@ -267,9 +274,10 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.unpublishGeneration(accessToken, generationId);
+      toast.success("Stopped sharing with students");
       setGeneration(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update sharing");
+      toast.error(describeError(err, "Failed to update sharing"));
     } finally {
       setIsPublishing(false);
     }
@@ -281,10 +289,11 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.publishGeneration(accessToken, generationId, studentStubIds);
+      toast.success("Shared with students");
       setGeneration(updated);
       setShowAudiencePicker(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to share with students");
+      toast.error(describeError(err, "Failed to share with students"));
     } finally {
       setIsPublishing(false);
     }
@@ -310,7 +319,7 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
         setError(`Presentation saved to ${fileUri}`);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export presentation");
+      toast.error(describeError(err, "Failed to export presentation"));
     } finally {
       setIsExportingPptx(false);
     }
@@ -320,9 +329,10 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     if (!accessToken || !generation) return;
     try {
       const updated = await api.regeneratePresentationSlide(accessToken, generation.id, index);
+      toast.success("Slide regenerated");
       setGeneration(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not regenerate this slide");
+      toast.error(describeError(err, "Could not regenerate this slide"));
     }
   }
 
@@ -332,9 +342,10 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const assessment = await api.generateAssessment(accessToken, generation.id);
+      toast.success("Quick check created");
       navigation.navigate("AssessmentReady", { assessmentId: assessment.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate quick check");
+      toast.error(describeError(err, "Failed to generate quick check"));
     } finally {
       setIsGeneratingAssessment(false);
     }

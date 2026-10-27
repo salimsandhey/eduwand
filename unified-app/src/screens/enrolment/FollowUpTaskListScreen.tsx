@@ -13,6 +13,8 @@ import {
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { TypewriterText } from "../../components/TypewriterText";
@@ -126,6 +128,7 @@ function TaskTile({
 
 export function FollowUpTaskListScreen() {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const tabBarClearance = useTabBarClearance(18);
   const navigation = useNavigation<any>();
@@ -175,9 +178,10 @@ export function FollowUpTaskListScreen() {
     if (!accessToken) return;
     try {
       await api.sendFollowUpTask(accessToken, id);
+      toast.success("Message sent");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send");
+      toast.error(describeError(err, "Failed to send"));
     }
   }
 
@@ -185,9 +189,10 @@ export function FollowUpTaskListScreen() {
     if (!accessToken) return;
     try {
       await api.updateFollowUpTask(accessToken, id, { status: "cancelled" });
+      toast.success("Follow-up cancelled");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update");
+      toast.error(describeError(err, "Failed to update"));
     }
   }
 
@@ -195,9 +200,10 @@ export function FollowUpTaskListScreen() {
     if (!accessToken) return;
     try {
       await api.updateFollowUpTask(accessToken, id, { dueAt: new Date(`${dueAt}T00:00:00`).toISOString() });
+      toast.success("Follow-up rescheduled");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to reschedule");
+      toast.error(describeError(err, "Failed to reschedule"));
     }
   }
 

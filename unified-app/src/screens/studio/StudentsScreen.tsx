@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -37,6 +39,7 @@ function formatCount(n: number): string {
 
 export function StudentsScreen({ navigation, route }: Props) {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [classSections, setClassSections] = useState<ClassSection[]>([]);
@@ -166,12 +169,13 @@ export function StudentsScreen({ navigation, route }: Props) {
     setIsBulkBusy(true);
     try {
       const res = await api.bulkReassignStudents(accessToken, bulkAssignClassId, Array.from(selectedIds));
+      toast.success(`${res.updated} student${res.updated === 1 ? "" : "s"} moved`);
       setShowBulkAssign(false);
       exitSelectionMode();
       refresh();
       if (res.skipped.length > 0) Alert.alert("Some students weren't moved", `${res.updated} moved, ${res.skipped.length} skipped.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to assign class");
+      toast.error(describeError(err, "Failed to assign class"));
     } finally {
       setIsBulkBusy(false);
     }
@@ -189,11 +193,12 @@ export function StudentsScreen({ navigation, route }: Props) {
           setIsBulkBusy(true);
           try {
             const res = await api.bulkRemoveStudents(accessToken, Array.from(selectedIds));
+            toast.success(`${res.removed} student${res.removed === 1 ? "" : "s"} removed`);
             exitSelectionMode();
             refresh();
             if (res.skipped.length > 0) Alert.alert("Some students weren't removed", `${res.removed} removed, ${res.skipped.length} skipped.`);
           } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to remove students");
+            toast.error(describeError(err, "Failed to remove students"));
           } finally {
             setIsBulkBusy(false);
           }
@@ -229,7 +234,7 @@ export function StudentsScreen({ navigation, route }: Props) {
       const fileName = `students-${label}-${new Date().toISOString().slice(0, 10)}.csv`.replace(/[^\w.-]+/g, "-");
       await shareTextFile(fileName, [header, ...lines].join("\n"), "text/csv", "Share student list");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export the student list");
+      toast.error(describeError(err, "Failed to export the student list"));
     } finally {
       setIsExporting(false);
     }
@@ -244,7 +249,7 @@ export function StudentsScreen({ navigation, route }: Props) {
       const label = classFilter ? classSectionLabel(sectionById.get(classFilter)) || "class" : "all-classes";
       await exportCsv(all.data ?? [], label);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to export the student list");
+      toast.error(describeError(err, "Failed to export the student list"));
       setIsExporting(false);
     }
   }

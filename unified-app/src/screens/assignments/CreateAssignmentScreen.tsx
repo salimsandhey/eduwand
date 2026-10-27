@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -26,6 +28,7 @@ export function CreateAssignmentScreen({ navigation, route }: Props) {
   const assignmentId = route.params?.assignmentId;
   const isEditMode = !!assignmentId;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [classSections, setClassSections] = useState<ClassSection[]>([]);
@@ -209,14 +212,16 @@ export function CreateAssignmentScreen({ navigation, route }: Props) {
           } finally {
             setIsGeneratingSuggestions(false);
           }
+          toast.success("Assignment saved");
           navigation.replace("PersonalisationReview", { assignmentId: id });
           return;
         }
       }
 
+      toast.success(isEditMode ? "Changes saved" : "Assignment saved");
       navigation.replace("AssignmentDetail", { assignmentId: id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save assignment");
+      toast.error(describeError(err, "Failed to save assignment"));
     } finally {
       setIsSaving(false);
     }
@@ -230,6 +235,7 @@ export function CreateAssignmentScreen({ navigation, route }: Props) {
     if (!accessToken) return false;
     try {
       await api.publishAssignment(accessToken, id, confirmUnverified);
+      toast.success("Assignment published");
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.code === "unverified_answers") {

@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { DatePicker } from "../../components/DatePicker";
@@ -23,6 +25,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "NewEnquiryForm">;
 
 export function NewEnquiryFormScreen({ navigation }: Props) {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -125,6 +128,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
         consentCaptured,
         formResponses: Object.keys(formResponses).length > 0 ? formResponses : undefined,
       });
+      toast.success("Enquiry added");
       const possibleDuplicates = (res.meta?.possibleDuplicates as PossibleDuplicate[]) ?? [];
       if (possibleDuplicates.length > 0) {
         setDuplicates(possibleDuplicates);
@@ -137,13 +141,15 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
           } else if (photoPick.type === "avatar") {
             await api.setEnquiryAvatar(accessToken, enquiryId, photoPick.avatarKey);
           }
-        } catch {
+        } catch (photoErr) {
+          // The enquiry is saved; only the picture failed - say so rather than leave it looking done.
+          toast.error(describeError(photoErr, "Enquiry added, but the photo couldn't be uploaded"));
         }
         navigation.replace("EnquiryDetail", { enquiryId });
       }
     } catch (err) {
       if (v.applyServerError(err)) setError("Please fix the highlighted fields");
-      else setError(err instanceof Error ? err.message : "Failed to save enquiry");
+      else toast.error(describeError(err, "Failed to save enquiry"));
     } finally {
       setIsSaving(false);
     }

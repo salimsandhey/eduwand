@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { StageRail } from "../../components/StageRail";
@@ -46,6 +48,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "AdmissionConfirmation">
 export function AdmissionConfirmationScreen({ route, navigation }: Props) {
   const { enquiryId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [isLoadingContext, setIsLoadingContext] = useState(true);
@@ -188,6 +191,7 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
     setDocError(null);
     try {
       await api.uploadDocument(accessToken, enquiryId, file, documentType);
+      toast.success("Document uploaded");
       await loadDocuments();
     } catch (err) {
       setDocError(err instanceof Error ? err.message : "Failed to upload document");
@@ -223,13 +227,14 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
         guardianContact: guardianContact || undefined,
         admissionDate,
       });
+      toast.success("Admission confirmed");
       navigation.replace("EnquiryDetail", { enquiryId });
     } catch (err) {
       if (v.applyServerError(err)) {
         setError("Please fix the highlighted fields");
         setStep(err && typeof err === "object" && "fields" in err && ((err as { fields?: Record<string, string> }).fields?.fullName || (err as { fields?: Record<string, string> }).fields?.dateOfBirth) ? "student" : "guardian");
       } else {
-        setError(err instanceof Error ? err.message : "Failed to confirm admission");
+        toast.error(describeError(err, "Failed to confirm admission"));
       }
     } finally {
       setIsSaving(false);

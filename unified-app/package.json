@@ -47,7 +47,7 @@
   },
   "scripts": {
     "start": "expo start",
-    "test": "node --import tsx --test src/screens/studio/generation/normalise.test.ts src/utils/studentUtils.test.ts",
+    "test": "node --import tsx --test src/screens/studio/generation/normalise.test.ts src/utils/studentUtils.test.ts src/utils/toast.test.ts",
     "android": "expo run:android",
     "android:release": "expo run:android --variant release",
     "build:apk": "powershell -ExecutionPolicy Bypass -File ./build-apk.ps1",

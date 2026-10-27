@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, getPresentControlLink, getPresentDisplayLink } from "../../api/client";
@@ -20,6 +22,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "PresentLaunch">;
 export function PresentLaunchScreen({ route, navigation }: Props) {
   const { assessmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [code, setCode] = useState<string | null>(null);
@@ -37,7 +40,7 @@ export function PresentLaunchScreen({ route, navigation }: Props) {
       setCode(session.code);
       setControlKey(session.controlKey);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't start the session");
+      toast.error(describeError(err, "Couldn't start the session"));
     } finally {
       setIsStarting(false);
     }
@@ -55,6 +58,7 @@ export function PresentLaunchScreen({ route, navigation }: Props) {
     if (!accessToken) return;
     try {
       await api.completeAssessment(accessToken, assessmentId);
+      toast.success("Session ended");
     } finally {
       navigation.replace("AssessmentInsight", { assessmentId });
     }

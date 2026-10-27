@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { DatePicker } from "../../components/DatePicker";
@@ -22,6 +24,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "EditEnquiry">;
 export function EditEnquiryScreen({ route, navigation }: Props) {
   const { enquiryId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [isLoading, setIsLoading] = useState(true);
@@ -131,6 +134,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
         studentDateOfBirth: studentDateOfBirth || undefined,
         guardianRelation: guardianRelation ?? undefined,
       });
+      toast.success("Changes saved");
 
       try {
         if (photoPick.type === "photo") {
@@ -140,13 +144,15 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
         } else if (photoPick.type === "none") {
           await api.removeEnquiryPhoto(accessToken, enquiryId);
         }
-      } catch {
+      } catch (photoErr) {
+        // The details are saved; only the picture failed - say so rather than leave it looking done.
+        toast.error(describeError(photoErr, "Saved, but the photo couldn't be updated"));
       }
 
       navigation.replace("EnquiryDetail", { enquiryId });
     } catch (err) {
       if (v.applyServerError(err)) setError("Please fix the highlighted fields");
-      else setError(err instanceof Error ? err.message : "Failed to save changes");
+      else toast.error(describeError(err, "Failed to save changes"));
     } finally {
       setIsSaving(false);
     }

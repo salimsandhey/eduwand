@@ -5,6 +5,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, Assessment, StudentStub } from "../../api/client";
@@ -16,6 +18,7 @@ const OPTION_LETTERS = ["A", "B", "C", "D", "E"];
 export function AssessmentCaptureScreen({ route, navigation }: Props) {
   const { assessmentId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [assessment, setAssessment] = useState<Assessment | null>(null);
@@ -94,6 +97,7 @@ export function AssessmentCaptureScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.saveAssessmentResponses(accessToken, assessment.id, question.id, responses);
+      toast.success("Responses saved");
       setAssessment(updated);
       if (questionIndex < assessment.questions.length - 1) {
         const nextIndex = questionIndex + 1;
@@ -101,10 +105,11 @@ export function AssessmentCaptureScreen({ route, navigation }: Props) {
         loadSelectionsForQuestion(updated, nextIndex);
       } else {
         await api.completeAssessment(accessToken, assessment.id);
+        toast.success("Quick check completed");
         navigation.replace("AssessmentInsight", { assessmentId: assessment.id });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save responses");
+      toast.error(describeError(err, "Failed to save responses"));
     } finally {
       setIsSaving(false);
     }

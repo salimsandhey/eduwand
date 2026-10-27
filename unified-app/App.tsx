@@ -18,6 +18,9 @@ import { AiGeneratingOverlay } from "./src/components/ai/AiGeneratingOverlay";
 import { WelcomeMascotProvider, useWelcomeMascot } from "./src/context/WelcomeMascotContext";
 import { MascotWelcomeOverlay } from "./src/components/MascotWelcomeOverlay";
 import { OfflineBanner } from "./src/components/OfflineBanner";
+import { ToastProvider } from "./src/context/ToastContext";
+import { ToastHost } from "./src/components/ToastHost";
+import { ConnectivityToasts } from "./src/components/ConnectivityToasts";
 import { lockPortrait } from "./src/utils/safeOrientation";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { initErrorReporting } from "./src/lib/errorReporting";
@@ -92,6 +95,9 @@ function Root() {
       <AiGeneratingOverlay blurTarget={blurTargetRef} />
       <AiAssistantGlowOverlay />
       {splashDone && <OfflineBanner />}
+      {splashDone && <ConnectivityToasts />}
+      {/* Last, so a toast draws over every other overlay. */}
+      <ToastHost />
       <StatusBar style={mode === "dark" ? "light" : "dark"} />
     </SplashDoneProvider>
   );
@@ -117,6 +123,7 @@ export default function App() {
       <ErrorBoundary where="app-root" fullScreen>
       <SafeAreaProvider>
         <ThemeProvider>
+          <ToastProvider>
           <AuthProvider>
             <WelcomeMascotProvider>
               <AiAssistantGlowProvider>
@@ -124,6 +131,7 @@ export default function App() {
               </AiAssistantGlowProvider>
             </WelcomeMascotProvider>
           </AuthProvider>
+          </ToastProvider>
         </ThemeProvider>
       </SafeAreaProvider>
       </ErrorBoundary>

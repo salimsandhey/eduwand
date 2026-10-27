@@ -3,12 +3,15 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator, ScrollView, Platf
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { api, CsvExportLog, CsvExportSchedule } from "../../api/client";
 import { Screen } from "../../components/Screen";
 
 export function CsvExportScreen() {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const [log, setLog] = useState<CsvExportLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -68,8 +71,9 @@ export function CsvExportScreen() {
         frequency: schedule?.frequency ?? "weekly",
       });
       setSchedule(updated);
+      toast.success(isActive ? "Automatic export turned on" : "Automatic export turned off");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update automatic export");
+      toast.error(describeError(err, "Failed to update automatic export"));
     } finally {
       setIsSavingSchedule(false);
     }
@@ -81,8 +85,9 @@ export function CsvExportScreen() {
     try {
       const updated = await api.updateExportSchedule(accessToken, { frequency, isActive: schedule?.isActive ?? true });
       setSchedule(updated);
+      toast.success(`Automatic export set to ${frequency}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update automatic export");
+      toast.error(describeError(err, "Failed to update automatic export"));
     } finally {
       setIsSavingSchedule(false);
     }
@@ -94,9 +99,10 @@ export function CsvExportScreen() {
     setError(null);
     try {
       await api.runExport(accessToken);
+      toast.success("Export created");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Export failed");
+      toast.error(describeError(err, "Export failed"));
     } finally {
       setIsRunning(false);
     }
@@ -119,7 +125,7 @@ export function CsvExportScreen() {
         setPreview({ id, content });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Download failed");
+      toast.error(describeError(err, "Download failed"));
     }
   }
 

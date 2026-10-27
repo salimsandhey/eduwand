@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api } from "../api/client";
 
@@ -6,32 +6,43 @@ import { api } from "../api/client";
 // pings the existing public /health route periodically and whenever the app
 // returns to the foreground. Good enough for "can we reach EduWand's
 // servers", which is what actually matters for the banner.
+//
+// One shared check for the whole app, however many components ask: the banner,
+// the toast position and the "back online" toast all read the same answer.
 const PING_INTERVAL_MS = 20000;
 
-export function useOfflineStatus(): boolean {
-  const [isOffline, setIsOffline] = useState(false);
-  const mountedRef = useRef(true);
+let offline = false;
+const listeners = new Set<() => void>();
+let interval: ReturnType<typeof setInterval> | null = null;
+let appStateSub: { remove: () => void } | null = null;
 
-  useEffect(() => {
-    mountedRef.current = true;
+async function ping() {
+  const reachable = await api.checkHealth();
+  if (offline === !reachable) return;
+  offline = !reachable;
+  listeners.forEach((l) => l());
+}
 
-    async function ping() {
-      const reachable = await api.checkHealth();
-      if (mountedRef.current) setIsOffline(!reachable);
-    }
-
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  if (listeners.size === 1) {
     ping();
-    const interval = setInterval(ping, PING_INTERVAL_MS);
-    const subscription = AppState.addEventListener("change", (state) => {
+    interval = setInterval(ping, PING_INTERVAL_MS);
+    appStateSub = AppState.addEventListener("change", (state) => {
       if (state === "active") ping();
     });
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      if (interval) clearInterval(interval);
+      interval = null;
+      appStateSub?.remove();
+      appStateSub = null;
+    }
+  };
+}
 
-    return () => {
-      mountedRef.current = false;
-      clearInterval(interval);
-      subscription.remove();
-    };
-  }, []);
-
-  return isOffline;
+export function useOfflineStatus(): boolean {
+  return useSyncExternalStore(subscribe, () => offline, () => false);
 }

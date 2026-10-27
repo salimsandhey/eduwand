@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../theme/ThemeContext";
 import { useKeyboardOverlap } from "../hooks/useKeyboardOverlap";
+import { ToastHost } from "./ToastHost";
 
 interface SheetModalProps {
   visible: boolean;
@@ -191,6 +192,7 @@ export function SheetModal({
           <View style={{ height: keyboard.keyboardVisible ? 0 : insets.bottom }} />
         </Animated.View>
       </View>
+      <ToastHost />
     </Modal>
   );
 }

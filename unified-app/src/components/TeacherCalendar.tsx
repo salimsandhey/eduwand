@@ -16,6 +16,8 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { describeError } from "../utils/errorMessage";
 import { useTheme } from "../theme/ThemeContext";
 import { api, CalendarDay, CalendarPeriod, CalendarTask } from "../api/client";
 import { capitalizeFirst } from "../utils/text";
@@ -82,6 +84,7 @@ export function TeacherCalendar({
   onDragStateChange?: (isDragging: boolean) => void;
 }) {
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity } = useTheme();
   const navigation = useNavigation<any>();
 
@@ -360,12 +363,13 @@ export function TeacherCalendar({
     }));
     try {
       await api.updateCalendarTask(accessToken, task.id, { isDone: next });
+      toast.success(next ? "Task marked done" : "Task marked not done");
     } catch (err) {
       patchDay(selectedIso, (day) => ({
         ...day,
         tasks: sortTasks(day.tasks.map((t) => (t.id === task.id ? { ...t, isDone: task.isDone } : t))),
       }));
-      setError(err instanceof Error ? err.message : "Failed to update task");
+      toast.error(describeError(err, "Failed to update task"));
     }
   }
 
@@ -374,8 +378,9 @@ export function TeacherCalendar({
     patchDay(selectedIso, (day) => ({ ...day, tasks: day.tasks.filter((t) => t.id !== task.id) }));
     try {
       await api.deleteCalendarTask(accessToken, task.id);
+      toast.success("Task deleted");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete task");
+      toast.error(describeError(err, "Failed to delete task"));
       load();
     }
   }
@@ -392,6 +397,7 @@ export function TeacherCalendar({
     setAddError(null);
     try {
       const created = await api.createCalendarTask(accessToken, { title, taskDate: selectedIso, dueTime });
+      toast.success("Task added");
       patchDay(selectedIso, (day) => ({
         ...day,
         tasks: sortTasks([

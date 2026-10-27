@@ -4,6 +4,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
@@ -54,6 +56,7 @@ function scaleMix(prev: Record<QuestionDifficulty, number>, count: number): Reco
 export function AssignmentAiSetupScreen({ route, navigation }: Props) {
   const { topicId } = route.params;
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [options, setOptions] = useState<AssignmentDraftOptions | null>(null);
@@ -130,9 +133,10 @@ export function AssignmentAiSetupScreen({ route, navigation }: Props) {
         focusPrompt: focusPrompt.trim() || undefined,
         personalisationEnabled,
       });
+      toast.success("Draft ready - review the questions");
       navigation.replace("AssignmentDraftReview", { assignmentId: assignment.id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Generation failed");
+      toast.error(describeError(err, "Generation failed"));
     } finally {
       setIsGenerating(false);
     }

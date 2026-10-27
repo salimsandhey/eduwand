@@ -7,6 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -42,6 +44,7 @@ export function CommunicationChatScreen({ navigation, route }: Props) {
   const subtitle = params.mode === "student" ? params.classLabel : "Message goes to every student in this class";
 
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity } = useTheme();
   const insets = useSafeAreaInsets();
   // Lift the composer by however much of this container the keyboard really
@@ -104,7 +107,7 @@ export function CommunicationChatScreen({ navigation, route }: Props) {
       setDraft("");
       addMessage(sent);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send");
+      toast.error(describeError(err, "Failed to send"));
     } finally {
       setIsSending(false);
     }

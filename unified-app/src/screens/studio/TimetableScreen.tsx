@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -44,6 +45,7 @@ const emptyForm = (weekday = 1): FormState => ({ id: null, weekday, classSection
 
 export function TimetableScreen({ navigation }: Props) {
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const canEdit = user?.accountType === "individual";
 
@@ -114,6 +116,7 @@ export function TimetableScreen({ navigation }: Props) {
     try {
       if (form.id) await api.updateTimetableSlot(accessToken, user.schoolId, form.id, input);
       else await api.createTimetableSlot(accessToken, user.schoolId, input);
+      toast.success(form.id ? "Period updated" : "Period added");
       setForm(null);
       await load();
     } catch (err) {
@@ -135,6 +138,7 @@ export function TimetableScreen({ navigation }: Props) {
           if (!accessToken || !user?.schoolId) return;
           try {
             await api.deleteTimetableSlot(accessToken, user.schoolId, slotId);
+            toast.success("Class removed from timetable");
             setForm(null);
             await load();
           } catch (err) {

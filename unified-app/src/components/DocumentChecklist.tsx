@@ -4,6 +4,8 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
+import { useToast } from "../context/ToastContext";
+import { describeError } from "../utils/errorMessage";
 import { EnquiryDocument, DocumentType } from "../api/client";
 
 export interface ChecklistItem {
@@ -42,6 +44,7 @@ interface DocumentChecklistProps {
 
 export function DocumentChecklist({ documents, checklist, onUpload, readOnly }: DocumentChecklistProps) {
   const { colors, pressedOpacity } = useTheme();
+  const toast = useToast();
   const [expandedKey, setExpandedKey] = useState<DocumentType | null>(null);
   const [uploadingKey, setUploadingKey] = useState<DocumentType | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function DocumentChecklist({ documents, checklist, onUpload, readOnly }: 
       await onUpload(file, key);
       setExpandedKey(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload document");
+      toast.error(describeError(err, "Failed to upload document"));
     } finally {
       setUploadingKey(null);
     }

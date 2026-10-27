@@ -11,6 +11,8 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { AiGenerationProgress, useAiGenerating } from "../../context/AiAssistantGlowContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, radius } from "../../theme/tokens";
@@ -239,6 +241,7 @@ function formatRelativeTime(dateString: string): string {
 export function TopicDetailScreen({ route, navigation }: Props) {
   const { topicId } = route.params;
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const keyboardHeight = useKeyboardHeight();
 
@@ -414,10 +417,11 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         setError(null);
         try {
           await api.deleteSavedVideo(accessToken, topicId, video.id);
+          toast.success("Video removed");
           videoSwipeRefs.current.delete(video.id);
           setSavedVideos((prev) => prev.filter((v) => v.id !== video.id));
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to remove video");
+          toast.error(describeError(err, "Failed to remove video"));
         } finally {
           setDeletingVideoIds((prev) => {
             const next = new Set(prev);
@@ -500,13 +504,14 @@ export function TopicDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const created = await api.addTopicContextUrl(accessToken, topicId, { sourceType: "url", sourceUrl: contextUrl.trim() });
+      toast.success("Source added");
       setContextUrl("");
       setShowUrlInput(false);
       setShowAddContext(false);
       load();
       watchSourceProcessing(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add context");
+      toast.error(describeError(err, "Failed to add context"));
     } finally {
       setIsAddingContext(false);
     }
@@ -519,11 +524,12 @@ export function TopicDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const created = await api.addTopicContextFile(accessToken, topicId, file, setUploadProgress);
+      toast.success("File added");
       setShowAddContext(false);
       load();
       watchSourceProcessing(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to upload file");
+      toast.error(describeError(err, "Failed to upload file"));
     } finally {
       setUploadProgress(null);
       setIsAddingContext(false);
@@ -585,12 +591,13 @@ export function TopicDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       const updated = await api.updateTopicContextText(accessToken, topicId, openSource.id, sourceDraft.trim());
+      toast.success("Text saved");
       setOpenSource(updated);
       setSourceDraft(updated.extractedText ?? "");
       setIsEditingSourceText(false);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save text");
+      toast.error(describeError(err, "Failed to save text"));
     } finally {
       setIsSavingSource(false);
     }
@@ -614,7 +621,7 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         }
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Re-extraction failed");
+      toast.error(describeError(err, "Re-extraction failed"));
       setIsRetryingSource(false);
     }
   }
@@ -628,11 +635,12 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         if (!accessToken) return;
         try {
           await api.deleteTopicObservation(accessToken, topicId, observation.id);
+          toast.success("Note deleted");
           setOpenObservation(null);
           setIsEditingObservation(false);
           load();
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to delete note");
+          toast.error(describeError(err, "Failed to delete note"));
         }
       },
     });
@@ -649,11 +657,12 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         setError(null);
         try {
           await api.deleteTopicContext(accessToken, topicId, source.id);
+          toast.success("Source removed");
           if (openSource?.id === source.id) setOpenSource(null);
           sourceSwipeRefs.current.delete(source.id);
           load();
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to delete source");
+          toast.error(describeError(err, "Failed to delete source"));
         } finally {
           setDeletingSourceIds((prev) => {
             const next = new Set(prev);
@@ -687,6 +696,7 @@ export function TopicDetailScreen({ route, navigation }: Props) {
     setEditTopicError(null);
     try {
       await api.updateTopic(accessToken, topicId, { name, subject });
+      toast.success("Topic updated");
       setShowEditTopic(false);
       load();
     } catch (err) {
@@ -705,9 +715,10 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         if (!accessToken) return;
         try {
           await api.deleteTopic(accessToken, topicId);
+          toast.success("Topic deleted");
           navigation.goBack();
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to delete topic");
+          toast.error(describeError(err, "Failed to delete topic"));
         }
       },
     });
@@ -719,12 +730,13 @@ export function TopicDetailScreen({ route, navigation }: Props) {
     setError(null);
     try {
       await api.addTopicObservation(accessToken, topicId, observationText.trim(), notePhoto ?? undefined);
+      toast.success("Note added");
       setObservationText("");
       setNotePhoto(null);
       setShowAddObservation(false);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to add observation");
+      toast.error(describeError(err, "Failed to add observation"));
     } finally {
       setIsAddingObservation(false);
     }
@@ -764,13 +776,14 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         removePhoto: notePhotoRemoved && !notePhoto,
         photo: notePhoto ?? undefined,
       });
+      toast.success("Note saved");
       setOpenObservation(updated);
       setIsEditingObservation(false);
       setNotePhoto(null);
       setNotePhotoRemoved(false);
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save note");
+      toast.error(describeError(err, "Failed to save note"));
     } finally {
       setIsSavingObservation(false);
     }

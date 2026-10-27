@@ -3,6 +3,8 @@ import { View, Text, Pressable, StyleSheet, ScrollView, ActivityIndicator } from
 import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { api, CreateEnquiryInput } from "../../api/client";
@@ -83,6 +85,7 @@ function rowsToEnquiries(csvRows: string[][]): CreateEnquiryInput[] {
 
 export function BulkUploadScreen() {
   const { accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [fileName, setFileName] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export function BulkUploadScreen() {
       setFileName(asset.name);
       setRows(parsed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to read file");
+      toast.error(describeError(err, "Failed to read file"));
     }
   }
 
@@ -124,8 +127,13 @@ export function BulkUploadScreen() {
     try {
       const res = await api.bulkCreateEnquiries(accessToken, rows);
       setResult(res);
+      if (res.createdCount > 0) {
+        toast.success(`${res.createdCount} enquir${res.createdCount === 1 ? "y" : "ies"} imported${res.errors.length ? `, ${res.errors.length} skipped` : ""}`);
+      } else {
+        toast.error("No enquiries were imported - check the file");
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      toast.error(describeError(err, "Upload failed"));
     } finally {
       setIsUploading(false);
     }

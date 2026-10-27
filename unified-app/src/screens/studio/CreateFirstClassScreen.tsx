@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -30,6 +32,7 @@ interface ClassDraft {
 
 export function CreateFirstClassScreen({ navigation }: Props) {
   const { user, accessToken } = useAuth();
+  const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   const [classLimit, setClassLimit] = useState(2);
@@ -128,11 +131,12 @@ export function CreateFirstClassScreen({ navigation }: Props) {
           sectionName: cls.sectionName.trim(),
         });
         await api.assignTeacherToClassSection(accessToken, user.schoolId, classSection.id, user.id);
+        toast.success("Class created");
       }
 
       navigation.goBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create your class");
+      toast.error(describeError(err, "Failed to create your class"));
     } finally {
       setIsSaving(false);
     }

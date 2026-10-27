@@ -5,6 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
+import { useToast } from "../../context/ToastContext";
+import { describeError } from "../../utils/errorMessage";
 import { useTheme } from "../../theme/ThemeContext";
 import { spacing, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
@@ -23,6 +25,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "RequestSubjectChange">;
 
 export function RequestSubjectChangeScreen({ navigation }: Props) {
   const { accessToken, user } = useAuth();
+  const toast = useToast();
   const { colors, pressedOpacity } = useTheme();
 
   const [currentSubjects, setCurrentSubjects] = useState<Subject[]>([]);
@@ -73,9 +76,10 @@ export function RequestSubjectChangeScreen({ navigation }: Props) {
         requestedSubjects: [subjectOne.trim(), subjectTwo.trim()],
         note: note.trim() || undefined,
       });
+      toast.success("Request sent to your admin");
       setSubmitted(true);
     } catch (err) {
-      if (!v.applyServerError(err, { requestedSubjects: "subjectOne" })) setError(err instanceof Error ? err.message : "Failed to submit request");
+      if (!v.applyServerError(err, { requestedSubjects: "subjectOne" })) toast.error(describeError(err, "Failed to submit request"));
     } finally {
       setIsSaving(false);
     }

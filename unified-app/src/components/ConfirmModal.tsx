@@ -12,6 +12,7 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
+import { ToastHost } from "./ToastHost";
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -181,6 +182,7 @@ export function ConfirmModal({
           </Animated.View>
         </View>
       </GestureHandlerRootView>
+      <ToastHost />
     </Modal>
   );
 }
