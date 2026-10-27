@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { detectImageMime, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
+import { normalizeUploadedImage, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
 import { prisma } from "../lib/prisma";
 import { storage } from "../lib/storage";
 
@@ -37,9 +37,9 @@ export async function enquiryPhotoRoutes(app: FastifyInstance) {
       if (!file) {
         return reply.code(400).send({ data: null, error: { code: "validation_error", message: "A file is required" } });
       }
-      const buffer = await file.toBuffer();
-      const imageMime = detectImageMime(buffer);
-      if (!imageMime) return reply.code(400).send(IMAGE_ONLY_ERROR);
+      const image = await normalizeUploadedImage(await file.toBuffer());
+      if (!image) return reply.code(400).send(IMAGE_ONLY_ERROR);
+      const { buffer, mime: imageMime } = image;
       const key = imageKey(`${request.schoolId}/photos/${enquiry.id}`, imageMime);
       const { location } = await storage.save(key, buffer);
 

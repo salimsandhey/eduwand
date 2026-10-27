@@ -2,6 +2,7 @@ import fp from "fastify-plugin";
 import { FastifyInstance } from "fastify";
 import { aiRequestContext } from "../lib/llm/context";
 import { AiLimitError, PlanExpiredError } from "../lib/llm/errors";
+import { captureServerError } from "../lib/monitoring";
 
 // Runs every request handler inside an AI request context so the spend guard
 // knows which user a call is for, and turns a guard refusal that reaches the
@@ -37,7 +38,14 @@ export const aiContextPlugin = fp(async (app: FastifyInstance) => {
     // envelope shape here so the actual message always reaches the client.
     const err = error as Error & { statusCode?: number };
     const statusCode = err.statusCode ?? 500;
-    if (statusCode >= 500) request.log.error({ err }, "Unhandled error");
+    if (statusCode >= 500) {
+      request.log.error({ err }, "Unhandled error");
+      captureServerError(err, {
+        route: request.routeOptions?.url,
+        method: request.method,
+        userId: (request as { user?: { sub?: string } }).user?.sub,
+      });
+    }
     return reply.code(statusCode).send({ data: null, error: { code: "internal_error", message: err.message || "Something went wrong" } });
   });
 });

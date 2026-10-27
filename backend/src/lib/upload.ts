@@ -28,6 +28,23 @@ export function detectImageMime(buffer: Buffer): string | null {
   return null;
 }
 
+// iPhone photos arrive as HEIC (HEVC), which sharp's prebuilt libvips can't
+// decode and which Bedrock and most browsers can't display. Converting once at
+// upload means everything downstream only ever sees a JPEG.
+export async function normalizeUploadedImage(buffer: Buffer): Promise<{ buffer: Buffer; mime: string } | null> {
+  const mime = detectImageMime(buffer);
+  if (!mime) return null;
+  if (mime !== "image/heic") return { buffer, mime };
+  try {
+    const { default: convert } = await import("heic-convert");
+    const jpeg = await convert({ buffer, format: "JPEG", quality: 0.85 });
+    return { buffer: Buffer.from(jpeg), mime: "image/jpeg" };
+  } catch (err) {
+    console.error("[upload] HEIC conversion failed:", err);
+    throw Object.assign(new Error("We couldn't read that photo. Please try a JPEG or PNG, or take the photo again."), { statusCode: 400 });
+  }
+}
+
 // Extensions that a browser or OS might execute or render as active content.
 const BLOCKED_EXTENSIONS = new Set([
   "html", "htm", "xhtml", "svg", "xml", "js", "mjs", "cjs", "php", "exe", "bat", "cmd", "com", "sh", "ps1", "jar", "msi", "dll", "scr", "vbs", "hta", "swf",

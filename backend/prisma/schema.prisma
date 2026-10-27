@@ -1339,6 +1339,9 @@ model Grade {
   // item analysis (backend/src/routes/submissions.ts) and the per-question
   // detail shown in GradingReviewScreen.
   questionDetails     Json?      @map("question_details")
+  // How the AI grade was produced (model, temperature, prompt version, which questions had no
+  // verified key, ...) - see GradingMeta in src/lib/ai.ts.
+  gradingMeta         Json?      @map("grading_meta")
   finalScore          Float?     @map("final_score")
   finalFeedback       String?    @map("final_feedback")
   performanceBand     String?    @map("performance_band")

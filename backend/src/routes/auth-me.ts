@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { detectImageMime, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
+import { normalizeUploadedImage, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/prisma";
 import { storage } from "../lib/storage";
@@ -321,10 +321,10 @@ export async function authMeRoutes(app: FastifyInstance) {
       if (!file) {
         return reply.code(400).send({ data: null, error: { code: "validation_error", message: "A file is required" } });
       }
-      const buffer = await file.toBuffer();
       // Identify the image by its bytes, not the client-declared type.
-      const imageMime = detectImageMime(buffer);
-      if (!imageMime) return reply.code(400).send(IMAGE_ONLY_ERROR);
+      const image = await normalizeUploadedImage(await file.toBuffer());
+      if (!image) return reply.code(400).send(IMAGE_ONLY_ERROR);
+      const { buffer, mime: imageMime } = image;
 
       if (isStudent(request)) {
         const key = imageKey(`${request.user.schoolId}/student-photos/${request.user.sub}`, imageMime);

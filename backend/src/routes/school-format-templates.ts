@@ -1,5 +1,5 @@
 import { FastifyInstance } from "fastify";
-import { detectImageMime, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
+import { normalizeUploadedImage, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
 import { prisma } from "../lib/prisma";
 import { Validator } from "../lib/validation";
 import { storage } from "../lib/storage";
@@ -116,9 +116,9 @@ export async function schoolFormatTemplateRoutes(app: FastifyInstance) {
         const parts = request.parts();
         for await (const part of parts) {
           if (part.type === "file") {
-            const buffer = await part.toBuffer();
-            const imageMime = detectImageMime(buffer);
-            if (!imageMime) return reply.code(400).send(IMAGE_ONLY_ERROR);
+            const image = await normalizeUploadedImage(await part.toBuffer());
+            if (!image) return reply.code(400).send(IMAGE_ONLY_ERROR);
+            const { buffer, mime: imageMime } = image;
             const { location } = await storage.save(imageKey(`school-branding/${request.params.schoolId}`, imageMime), buffer);
             logoLocation = location;
           } else if (part.fieldname === "primaryColor") {

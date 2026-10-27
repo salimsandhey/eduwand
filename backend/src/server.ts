@@ -8,6 +8,9 @@ import { scopePlugin } from "./plugins/scope";
 import { aiContextPlugin } from "./plugins/ai-context";
 import { securityPlugin, redactUrl } from "./plugins/security";
 import { isDevOtpMode } from "./lib/otp";
+import { initMonitoring, captureServerError } from "./lib/monitoring";
+import { createRateLimitRedis } from "./lib/rateLimitStore";
+import { APP_COMMIT } from "./lib/version";
 import { healthRoutes } from "./routes/health";
 import { authRoutes } from "./routes/auth";
 import { authMeRoutes } from "./routes/auth-me";
@@ -73,6 +76,7 @@ import { adminStatusRoutes } from "./routes/admin-status";
 import { startPlanReminderJob } from "./lib/plan-reminders";
 
 const isProduction = process.env.NODE_ENV === "production";
+initMonitoring();
 
 // Behind a load balancer/reverse proxy request.ip is the proxy's address unless
 // told to trust X-Forwarded-For - which would make every IP-based rate limit
@@ -124,7 +128,18 @@ app.register(cors, {
   },
   methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
 });
-app.register(rateLimit, { global: true, max: 1000, timeWindow: "1 minute" });
+// Shared across servers when REDIS_URL is set - see lib/rateLimitStore.ts.
+const rateLimitRedis = createRateLimitRedis();
+app.register(rateLimit, {
+  global: true,
+  max: 1000,
+  timeWindow: "1 minute",
+  ...(rateLimitRedis ? { redis: rateLimitRedis, nameSpace: "eduwand-rl:" } : {}),
+});
+// Every response says which build produced it, so a mixed deploy is visible from any client.
+app.addHook("onSend", async (_request, reply) => {
+  reply.header("x-app-version", APP_COMMIT);
+});
 // The largest accepted file (see UPLOAD_MAX_MB in lib/media.ts); routes that take
 // smaller files (images, photos) check their own tighter limit.
 app.register(multipart, { limits: { fileSize: Math.max(10, Number(process.env.UPLOAD_MAX_MB) || 10) * 1024 * 1024 } });
@@ -239,6 +254,12 @@ if (isDevOtpMode()) {
 
 startPlanReminderJob();
 startEmailOverrideRefresh();
+
+// Anything that escapes a handler or a background job gets recorded instead of vanishing.
+process.on("unhandledRejection", (reason) => {
+  console.error("[process] unhandled rejection", reason);
+  captureServerError(reason);
+});
 
 app.listen({ port, host: "0.0.0.0" }).catch((err) => {
   app.log.error(err);

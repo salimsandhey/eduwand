@@ -14,6 +14,8 @@ import {
   type ConverseResult,
 } from "./llm/bedrock";
 import { imageBlockForClaude } from "./llm/image";
+import { gradeWithModel, GRADING_SCHEMA, GRADING_TEMPERATURE } from "./grading";
+import { lessonPlanProblems, repairLessonPlan } from "./lessonPlanShape";
 import { AiLimitError, estimateTokens, reserveAiSpend, settleAiSpend } from "./llm/guard";
 import { aiRequestContext } from "./llm/context";
 
@@ -917,6 +919,9 @@ export interface AnswerKeyContext {
   questionId: string;
   verifiedAnswer: string;
   marks: number;
+  // Who vouches for the answer. Defaults to a teacher; personalised extra
+  // questions are checked against the answer the AI drafted with them.
+  basis?: "teacher_verified" | "ai_generated";
 }
 
 export interface GradingInput {
@@ -934,6 +939,35 @@ export interface QuestionGradeDetail {
   correct: boolean | null;
   marksAwarded: number | null;
   note: string;
+  // Added with the grading rework; grades made earlier don't have them.
+  maxMarks?: number;
+  // auto = settled in code, key_match = equals the verified answer, model = judged by the grader,
+  // heuristic = offline completeness check (not a real verdict), teacher = marks edited by the teacher.
+  source?: "auto" | "key_match" | "model" | "heuristic" | "teacher";
+  keyBasis?: "teacher_verified" | "ai_generated" | "none";
+  needsReview?: boolean;
+  reviewReason?: string;
+  // The grader's own mark, kept when a teacher changes it.
+  aiMarksAwarded?: number | null;
+  teacherNote?: string;
+}
+
+// How a grade was produced - stored with it so an odd score can be traced.
+export interface GradingMeta {
+  model: string;
+  temperature: number | null;
+  promptVersion: string;
+  attempts: number;
+  questionCount: number;
+  autoGraded: number;
+  keyMatched: number;
+  modelGraded: number;
+  blankQuestionIds: string[];
+  missingQuestionIds: string[];
+  suspiciousQuestionIds: string[];
+  unverifiedQuestionIds: string[];
+  usage?: unknown;
+  durationMs: number;
 }
 
 export type AssistantPart =
@@ -988,6 +1022,7 @@ export interface AiProvider {
     nextStep: string;
     model: string;
     questionDetails: QuestionGradeDetail[];
+    meta: GradingMeta;
   }>;
 
   generateContent(input: GenerationInput): Promise<{ content: string; model: string }>;
@@ -1207,6 +1242,10 @@ class StubAiProvider implements AiProvider {
         correct: null,
         marksAwarded: null,
         note: trimmed.length > 0 ? "Answered - completeness heuristic only, not verified for correctness." : "No answer recorded.",
+        maxMarks: answerKey?.find((k) => k.questionId === q.id)?.marks ?? 1,
+        source: "heuristic",
+        needsReview: true,
+        reviewReason: "No AI grader is configured - this only checks that something was written, not that it's right.",
       };
     });
 
@@ -1236,8 +1275,27 @@ class StubAiProvider implements AiProvider {
       feedback,
       flagged,
       nextStep,
-      model: MODEL_HAIKU,
-      questionDetails: orderQuestionDetails(questions, [...mcqDetails, ...saDetails]),
+      // Not a model verdict - never label it as one.
+      model: "heuristic",
+      questionDetails: orderQuestionDetails(questions, [
+        ...mcqDetails.map((d) => ({ ...d, maxMarks: answerKey?.find((k) => k.questionId === d.questionId)?.marks ?? 1, source: "auto" as const })),
+        ...saDetails,
+      ]),
+      meta: {
+        model: "heuristic",
+        temperature: null,
+        promptVersion: "none",
+        attempts: 0,
+        questionCount: questions.length,
+        autoGraded: mcqDetails.length,
+        keyMatched: 0,
+        modelGraded: 0,
+        blankQuestionIds: [],
+        missingQuestionIds: [],
+        suspiciousQuestionIds: [],
+        unverifiedQuestionIds: shortAnswerQuestions.map((q) => q.id),
+        durationMs: 0,
+      },
     };
   }
 
@@ -1493,6 +1551,7 @@ async function claudeText(params: {
   system?: string;
   image?: ConverseContentBlock;
   jsonSchema?: Record<string, unknown>;
+  temperature?: number;
 }): Promise<ConverseResult & { model: string }> {
   const content: ConverseContentBlock[] = [];
   if (params.image) content.push(params.image);
@@ -1503,6 +1562,7 @@ async function claudeText(params: {
     purpose: params.purpose,
     system: params.system,
     maxTokens: params.maxTokens,
+    ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
     messages: [{ role: "user", content }],
     ...(params.jsonSchema
       ? {
@@ -2034,109 +2094,29 @@ class LlmAiProvider implements AiProvider {
   }
 
   async gradeSubmission({ questions, answers, answerKey }: GradingInput) {
-    // Settle multiple-choice deterministically first - only short-answer
-    // questions ever reach the model.
+    // Multiple-choice, true/false, matching and sequencing are settled in code;
+    // only open-ended answers are judged - see lib/grading.ts for the rules.
     const { mcqDetails, shortAnswerQuestions } = settleMcqQuestions(questions, answers, answerKey);
-    const keyByQuestion = new Map((answerKey ?? []).map((k) => [k.questionId, k]));
-    const marksFor = (id: string) => keyByQuestion.get(id)?.marks ?? 1;
-
-    const finalise = (
-      details: QuestionGradeDetail[],
-      modelFeedback: string | null,
-      modelNextStep: string | null,
-      model: string
-    ) => {
-      const ordered = orderQuestionDetails(questions, details);
-      const totalMarks = questions.reduce((sum, q) => sum + marksFor(q.id), 0) || 1;
-      const earnedMarks = ordered.reduce((sum, d) => sum + (d.marksAwarded ?? 0), 0);
-      const score = Math.round(Math.min(1, earnedMarks / totalMarks) * 100);
-      const flagged = score < 50 || ordered.some((d) => d.correct === false);
-      const wrong = ordered.filter((d) => d.correct === false).length;
-      return {
-        score,
-        feedback:
-          modelFeedback ??
-          (wrong === 0
-            ? `All ${ordered.length} question(s) answered correctly.`
-            : `${wrong} of ${ordered.length} question(s) answered incorrectly - review with the student before releasing.`),
-        flagged,
-        nextStep: modelNextStep ?? "Review the incorrect questions with the student before the next assignment on this topic.",
-        model,
-        questionDetails: ordered,
-      };
-    };
-
-    // Every remaining short-answer question is blank (or there are none) -
-    // skip the model call, grade on MCQ alone with the "unknown, not zero"
-    // contract for the blanks.
-    if (shortAnswerQuestions.every((q) => !answers[q.id]?.trim())) {
-      const blankDetails: QuestionGradeDetail[] = shortAnswerQuestions.map((q) => ({
-        questionId: q.id,
-        correct: null,
-        marksAwarded: null,
-        note: "No answer recorded.",
-      }));
-      if (shortAnswerQuestions.length > 0 && mcqDetails.length === 0) {
-        return stubProvider.gradeSubmission({ questions, answers, answerKey });
-      }
-      return finalise([...mcqDetails, ...blankDetails], null, null, tierLabel(MODEL_TIER.grading));
-    }
-
-    const questionBlock = shortAnswerQuestions
-      .map((q, i) => {
-        const key = keyByQuestion.get(q.id);
-        const lines = [
-          `${i + 1}. [id: ${q.id}] ${q.prompt}`,
-          `   Student's answer: ${answers[q.id]?.trim() || "(no answer given)"}`,
-        ];
-        if (key) lines.push(`   Teacher-verified correct answer (worth ${key.marks} mark(s)): ${key.verifiedAnswer}`);
-        return lines.join("\n");
-      })
-      .join("\n\n");
-
-    const prompt = [
-      "You are grading a student's assignment submission question by question.",
-      "For each question, judge the student's answer against the question (and the teacher-verified answer, when given).",
-      "",
-      questionBlock,
-      "",
-      'Respond with ONLY a JSON object of this exact shape (no prose, no markdown fences): ' +
-        '{"questionDetails": {"questionId": string, "correct": true|false, "marksAwarded": number (0 to the ' +
-        "question's marks, or 0 to 1 if none were given), \"note\": string (one sentence, addressed to the " +
-        'teacher)}[], "overallFeedback": string, "nextStep": string (a concrete suggestion for what to do next ' +
-        "with this student on this topic)}.",
-    ].join("\n");
-
-    try {
-      const { text } = await claudeText({ tier: MODEL_TIER.grading, purpose: "grading", prompt, maxTokens: 4000 });
-      if (!text) throw new Error("Claude returned no text");
-      const parsed = parseModelJson(text) as {
-        questionDetails?: { questionId: string; correct: boolean; marksAwarded: number; note: string }[];
-        overallFeedback?: string;
-        nextStep?: string;
-      };
-      if (!parsed.questionDetails || !parsed.overallFeedback) throw new Error("Malformed grading response");
-
-      const saDetails: QuestionGradeDetail[] = parsed.questionDetails.map((d) => ({
-        questionId: d.questionId,
-        correct: !!d.correct,
-        marksAwarded: Math.max(0, Number(d.marksAwarded) || 0),
-        note: d.note ?? "",
-      }));
-
-      // Merge the deterministic MCQ verdicts back in and score across every
-      // question, not just the ones the model saw.
-      return finalise(
-        [...mcqDetails, ...saDetails],
-        parsed.overallFeedback,
-        parsed.nextStep ?? "Review with the student before releasing.",
-        tierLabel(MODEL_TIER.grading)
-      );
-    } catch (err) {
-      if (err instanceof AiLimitError) throw err;
-      console.error("[ai] gradeSubmission fell back to heuristic:", err);
-      return stubProvider.gradeSubmission({ questions, answers, answerKey });
-    }
+    return gradeWithModel({
+      questions,
+      answers,
+      answerKey,
+      mcqDetails,
+      shortAnswerQuestions,
+      modelLabel: tierLabel(MODEL_TIER.grading),
+      callModel: async (prompt) => {
+        const result = await claudeText({
+          tier: MODEL_TIER.grading,
+          purpose: "grading",
+          prompt,
+          maxTokens: 4000,
+          temperature: GRADING_TEMPERATURE,
+          jsonSchema: GRADING_SCHEMA,
+        });
+        if (!result.text) throw new Error("Claude returned no text");
+        return { text: result.text, usage: result.usage };
+      },
+    });
   }
 
   async generateAnswerKey(questions: AnswerKeyQuestionInput[]) {
@@ -2470,6 +2450,18 @@ class LlmAiProvider implements AiProvider {
 
       try {
         parsed = parseModelJson(text);
+        // jsonrepair closes a reply that was cut off, so "valid JSON" doesn't mean a complete plan. A plan
+        // missing a part (usually the assessment, which comes last) is asked for again once; if the second try
+        // is no better it is used as it is, and the gaps are repaired or left empty for the app to handle.
+        if (outputType === "lesson_plan" && !Array.isArray(parsed)) {
+          const problems = lessonPlanProblems(parsed);
+          if (stopReason === "max_tokens") problems.push("the reply hit the output limit");
+          if (problems.length > 0 && attempt < MAX_ATTEMPTS) {
+            lastFailure = `Lesson plan was incomplete (${problems.join("; ")}), stopReason ${stopReason}`;
+            console.error(`[ai] attempt ${attempt}/${MAX_ATTEMPTS}: ${lastFailure}`);
+            continue;
+          }
+        }
         break;
       } catch {
         lastFailure =
@@ -2501,6 +2493,8 @@ class LlmAiProvider implements AiProvider {
     // here instead of hardcoding it.
     if (outputType === "lesson_plan" && parsed && typeof parsed === "object") {
       (parsed as Record<string, unknown>).structureType = "5e";
+      // A list-style assessment becomes the numbered text the app expects.
+      parsed = repairLessonPlan(parsed);
     }
     // template is set in code, not trusted to the model's own JSON - colors
     // are applied separately, after this call returns (see

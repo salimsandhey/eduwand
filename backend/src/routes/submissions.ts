@@ -1,5 +1,5 @@
 import { FastifyInstance } from "fastify";
-import { detectImageMime, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
+import { normalizeUploadedImage, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
 import { sendEmailInBackground } from "../lib/email/sender";
 import { gradeReleasedEmail } from "../lib/email/templates";
 import { Prisma } from "@prisma/client";
@@ -10,6 +10,7 @@ import { storage } from "../lib/storage";
 import { aiProvider, logAiUsage, GradingQuestion, AnswerKeyContext, QuestionGradeDetail } from "../lib/ai";
 import { hasSufficientCredits, getFeatureCost } from "../lib/credits";
 import { DifficultyTaggedQuestion } from "../lib/personalisation";
+import { GradingUnavailableError, applyOverrides, totalsFromDetails, type QuestionOverride } from "../lib/grading";
 
 interface CreateSubmissionBody {
   assignmentId: string;
@@ -20,6 +21,13 @@ interface CreateSubmissionBody {
 interface UpdateGradeBody {
   finalScore?: number;
   finalFeedback?: string;
+  // Per-question marks edited by the teacher; the final score is recalculated from them.
+  questionOverrides?: QuestionOverride[];
+}
+
+interface GradeSubmissionBody {
+  // Run the grader again on an already AI-graded submission (discards any teacher edits).
+  regrade?: boolean;
 }
 
 const scoped = (app: FastifyInstance) => [app.authenticate, app.requireSchoolScope, requireRoles("teacher")];
@@ -62,7 +70,7 @@ async function deliveredQuestions(
   const extra = (suggestion?.extraQuestions as unknown as ExtraQuestion[] | null) ?? [];
   return {
     questions: [...allQuestions, ...extra],
-    extraAnswerKey: extra.map((q) => ({ questionId: q.id, verifiedAnswer: q.modelAnswer, marks: q.marks ?? 1 })),
+    extraAnswerKey: extra.map((q) => ({ questionId: q.id, verifiedAnswer: q.modelAnswer, marks: q.marks ?? 1, basis: "ai_generated" as const })),
   };
 }
 
@@ -107,9 +115,9 @@ export async function submissionRoutes(app: FastifyInstance) {
       const fields: Record<string, string> = {};
       for await (const part of parts) {
         if (part.type === "file") {
-          const buffer = await part.toBuffer();
-          const imageMime = detectImageMime(buffer);
-          if (!imageMime) return reply.code(400).send(IMAGE_ONLY_ERROR);
+          const image = await normalizeUploadedImage(await part.toBuffer());
+          if (!image) return reply.code(400).send(IMAGE_ONLY_ERROR);
+          const { buffer, mime: imageMime } = image;
           const { location } = await storage.save(imageKey("submissions", imageMime), buffer);
           photoFileLocation = location;
           submissionType = "photo";
@@ -191,7 +199,7 @@ export async function submissionRoutes(app: FastifyInstance) {
     return reply.code(201).send({ data: submission, meta: {} });
   });
 
-  app.post<{ Params: { id: string } }>("/submissions/:id/grade", { onRequest: scoped(app) }, async (request, reply) => {
+  app.post<{ Params: { id: string }; Body: GradeSubmissionBody }>("/submissions/:id/grade", { onRequest: scoped(app) }, async (request, reply) => {
     const submission = await prisma.submission.findFirst({
       where: { id: request.params.id, assignment: { schoolId: request.schoolId } },
       include: { assignment: true, grade: true },
@@ -202,10 +210,16 @@ export async function submissionRoutes(app: FastifyInstance) {
     if (!submission.grade) {
       return reply.code(404).send({ data: null, error: { code: "not_found", message: "Grade record not found" } });
     }
-    if (submission.grade.status !== "pending") {
+    const regrade = request.body?.regrade === true;
+    // A released grade is already with the student, so it can never be re-run.
+    const canRun = submission.grade.status === "pending" || (regrade && submission.grade.status === "ai_graded");
+    if (!canRun) {
       return reply.code(400).send({
         data: null,
-        error: { code: "validation_error", message: `Already ${submission.grade.status}` },
+        error: {
+          code: "validation_error",
+          message: submission.grade.status === "released" ? "This grade has already been released" : `Already ${submission.grade.status}`,
+        },
       });
     }
 
@@ -239,11 +253,17 @@ export async function submissionRoutes(app: FastifyInstance) {
     }
 
     const start = Date.now();
-    const { score, feedback, flagged, nextStep, model, questionDetails } = await aiProvider.gradeSubmission({
-      questions,
-      answers,
-      answerKey,
-    });
+    let result: Awaited<ReturnType<typeof aiProvider.gradeSubmission>>;
+    try {
+      result = await aiProvider.gradeSubmission({ questions, answers, answerKey });
+    } catch (err) {
+      // No usable verdict: say so and charge nothing, rather than store a made-up score.
+      if (err instanceof GradingUnavailableError) {
+        return reply.code(503).send({ data: null, error: { code: "grading_unavailable", message: `${err.message} You have not been charged.` } });
+      }
+      throw err;
+    }
+    const { score, feedback, flagged, nextStep, model, questionDetails, meta: gradingMeta } = result;
     const performanceBand = await computePerformanceBand(request.schoolId, score);
 
     const grade = await prisma.grade.update({
@@ -253,9 +273,14 @@ export async function submissionRoutes(app: FastifyInstance) {
         aiFeedback: feedback,
         aiNextStep: nextStep,
         questionDetails: questionDetails as unknown as Prisma.InputJsonValue,
+        gradingMeta: gradingMeta as unknown as Prisma.InputJsonValue,
         performanceBand,
         flaggedForAttention: flagged,
         status: "ai_graded",
+        // A fresh grade replaces anything the teacher had edited on the previous one.
+        finalScore: null,
+        finalFeedback: null,
+        overriddenByUserId: null,
       },
     });
 
@@ -356,12 +381,34 @@ export async function submissionRoutes(app: FastifyInstance) {
     const finalScore = v.number("finalScore", body.finalScore, "Score", { min: 0, max: 100 });
     const finalFeedback = v.note("finalFeedback", body.finalFeedback, "Feedback", { max: 1000 });
     if (v.hasErrors) return v.reject(reply);
+
+    // Per-question edits: store the teacher's marks (keeping the AI's) and recalculate the total from them,
+    // unless the teacher also typed an explicit overall score.
+    let questionDetails: QuestionGradeDetail[] | undefined;
+    let recalculated: number | undefined;
+    if (Array.isArray(body.questionOverrides) && body.questionOverrides.length > 0) {
+      const stored = Array.isArray(grade.questionDetails) ? (grade.questionDetails as unknown as QuestionGradeDetail[]) : [];
+      const applied = applyOverrides(stored, body.questionOverrides);
+      if (applied.error) {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: applied.error } });
+      }
+      questionDetails = applied.details;
+      recalculated = totalsFromDetails(applied.details).percent;
+    }
+    const nextFinalScore = finalScore ?? recalculated ?? grade.aiScore;
+
     const updated = await prisma.grade.update({
       where: { id: grade.id },
       data: {
-        finalScore: finalScore ?? grade.aiScore,
+        finalScore: nextFinalScore,
         finalFeedback: finalFeedback ?? grade.aiFeedback,
         overriddenByUserId: request.user.sub,
+        ...(questionDetails
+          ? {
+              questionDetails: questionDetails as unknown as Prisma.InputJsonValue,
+              performanceBand: nextFinalScore === null ? undefined : await computePerformanceBand(request.schoolId, nextFinalScore),
+            }
+          : {}),
       },
     });
 

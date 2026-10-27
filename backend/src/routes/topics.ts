@@ -1,6 +1,6 @@
 import { hasSufficientCredits, getFeatureCost } from "../lib/credits";
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { uploadKey, detectImageMime, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
+import { uploadKey, normalizeUploadedImage, imageKey, IMAGE_ONLY_ERROR } from "../lib/upload";
 import { prisma } from "../lib/prisma";
 import { requireRoles } from "../lib/rbac";
 import { Validator } from "../lib/validation";
@@ -929,10 +929,9 @@ export async function topicRoutes(app: FastifyInstance) {
         const fields: Record<string, string> = {};
         for await (const part of request.parts()) {
           if (part.type === "file") {
-            const buffer = await part.toBuffer();
-            const imageMime = detectImageMime(buffer);
-            if (!imageMime) return reply.code(400).send(IMAGE_ONLY_ERROR);
-            const { location } = await storage.save(imageKey("observations", imageMime), buffer);
+            const image = await normalizeUploadedImage(await part.toBuffer());
+            if (!image) return reply.code(400).send(IMAGE_ONLY_ERROR);
+            const { location } = await storage.save(imageKey("observations", image.mime), image.buffer);
             photoUrl = location;
           } else {
             fields[part.fieldname] = part.value as string;
@@ -982,10 +981,9 @@ export async function topicRoutes(app: FastifyInstance) {
         const fields: Record<string, string> = {};
         for await (const part of request.parts()) {
           if (part.type === "file") {
-            const buffer = await part.toBuffer();
-            const imageMime = detectImageMime(buffer);
-            if (!imageMime) return reply.code(400).send(IMAGE_ONLY_ERROR);
-            const { location } = await storage.save(imageKey("observations", imageMime), buffer);
+            const image = await normalizeUploadedImage(await part.toBuffer());
+            if (!image) return reply.code(400).send(IMAGE_ONLY_ERROR);
+            const { location } = await storage.save(imageKey("observations", image.mime), image.buffer);
             newPhotoUrl = location;
           } else {
             fields[part.fieldname] = part.value as string;
