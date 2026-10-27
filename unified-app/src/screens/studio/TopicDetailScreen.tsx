@@ -3,7 +3,9 @@ import { Animated, Easing, View, Text, TextInput, Pressable, StyleSheet, ScrollV
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
-import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
+import { SwipeDeleteIcon } from "../../components/SwipeDeleteIcon";
 import { useFocusEffect } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
@@ -310,12 +312,12 @@ export function TopicDetailScreen({ route, navigation }: Props) {
   const [isSavingSource, setIsSavingSource] = useState(false);
   const [isRetryingSource, setIsRetryingSource] = useState(false);
   const [deletingSourceIds, setDeletingSourceIds] = useState<Set<string>>(new Set());
-  const sourceSwipeRefs = useRef<Map<string, Swipeable>>(new Map());
+  const sourceSwipeRefs = useRef<Map<string, SwipeableMethods>>(new Map());
 
   const [savedVideos, setSavedVideos] = useState<SavedVideo[]>([]);
   const [watchingVideo, setWatchingVideo] = useState<SavedVideo | null>(null);
   const [deletingVideoIds, setDeletingVideoIds] = useState<Set<string>>(new Set());
-  const videoSwipeRefs = useRef<Map<string, Swipeable>>(new Map());
+  const videoSwipeRefs = useRef<Map<string, SwipeableMethods>>(new Map());
 
   function selectTab(tab: DetailTab) {
     if (tab === activeTab) return;
@@ -438,11 +440,11 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         }}
         overshootRight={false}
         rightThreshold={40}
-        renderRightActions={(_progress, dragX) => (
+        renderRightActions={(_progress, translation) => (
           <Pressable style={[styles.swipeDeleteAction, { backgroundColor: colors.danger }]} onPress={() => confirmDeleteVideo(v)} accessibilityRole="button" accessibilityLabel="Remove video">
-            <Animated.View style={{ transform: [{ translateX: dragX.interpolate({ inputRange: [-80, 0], outputRange: [0, 56], extrapolate: "clamp" }) }] }}>
+            <SwipeDeleteIcon translation={translation}>
               {busy ? <ActivityIndicator color="#FFFFFF" size="small" /> : <Ionicons name="trash-outline" size={20} color="#FFFFFF" />}
-            </Animated.View>
+            </SwipeDeleteIcon>
           </Pressable>
         )}
       >
@@ -890,16 +892,16 @@ export function TopicDetailScreen({ route, navigation }: Props) {
         overshootRight={false}
         rightThreshold={40}
         containerStyle={styles.sourceCardSwipeContainer}
-        renderRightActions={(_progress, dragX) => (
+        renderRightActions={(_progress, translation) => (
           <Pressable
             style={[styles.swipeDeleteAction, styles.sourceCardSwipeDeleteAction, { backgroundColor: colors.danger }]}
             onPress={() => confirmDeleteSource(c)}
             accessibilityRole="button"
             accessibilityLabel="Delete source"
           >
-            <Animated.View style={{ transform: [{ translateX: dragX.interpolate({ inputRange: [-80, 0], outputRange: [0, 56], extrapolate: "clamp" }) }] }}>
+            <SwipeDeleteIcon translation={translation}>
               <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
-            </Animated.View>
+            </SwipeDeleteIcon>
           </Pressable>
         )}
       >

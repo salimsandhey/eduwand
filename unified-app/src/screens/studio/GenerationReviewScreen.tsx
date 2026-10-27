@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Platform, KeyboardAvoidingView, Alert } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Platform, KeyboardAvoidingView, Alert, type ScrollViewInstance } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import Markdown, { MarkdownIt } from "react-native-markdown-display";
@@ -13,6 +13,7 @@ import { useTricklingProgress } from "../../hooks/useTricklingProgress";
 import { useTheme } from "../../theme/ThemeContext";
 import { ThemeColors, typography, spacing, radius } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
+import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { api, Generation } from "../../api/client";
 import { parseGenerationContent, StructuredGenerationContent, getAttachedMedia, MediaItem } from "./generation/content";
 import { AttachedMedia } from "./generation/AttachedMedia";
@@ -110,7 +111,7 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
   const { generationId } = route.params;
   const { accessToken } = useAuth();
   const { colors, cardShadow, pressedOpacity } = useTheme();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [generation, setGeneration] = useState<Generation | null>(null);
   const [structuredContent, setStructuredContent] = useState<StructuredGenerationContent | null>(null);
@@ -501,6 +502,7 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
               <View style={[styles.reviewStatus, { backgroundColor: colors.accentSoft }]}><Ionicons name={isSaving ? "sync" : isEditing ? "create-outline" : "eye-outline"} size={13} color={colors.accent} /><Text style={[styles.reviewStatusText, { color: colors.accent }]}>{isSaving ? "Saving" : isEditing ? "Editing" : "Read only"}</Text></View>
             </View> : null}
             {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
+            <ErrorBoundary where="generation-review">
             {structuredContent.type === "lesson_plan" ? (
               <LessonPlanView content={structuredContent} editable={isEditing} onChange={handleStructuredChange} sources={generation.contextSources} topicId={generation.topicId} shownAsIsIds={new Set(getAttachedMedia(generation.editedOutput ?? generation.aiOutput).map((m) => m.sourceId))} scrollRef={scrollRef} completedSessions={generation.completedSessions} onToggleSession={toggleSession} completedLessonItems={generation.completedLessonItems} onToggleLessonItem={toggleLessonItem} />
             ) : structuredContent.type === "custom_activity_report" ? (
@@ -516,6 +518,7 @@ export function GenerationReviewScreen({ route, navigation }: Props) {
                 onRegenerateSlide={regeneratePresentationSlide}
               />
             )}
+            </ErrorBoundary>
             {structuredContent.type !== "presentation" ? (
               <AttachedMedia items={getAttachedMedia(generation.editedOutput ?? generation.aiOutput)} urlFor={mediaUrlFor} />
             ) : null}

@@ -536,7 +536,7 @@ export function EnquiryListScreen({ navigation }: Props) {
                 Try another filter or add a fresh lead to start building the pipeline.
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => (
           <AnimatedCard

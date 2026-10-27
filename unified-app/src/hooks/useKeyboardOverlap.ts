@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Keyboard, KeyboardEvent, Platform, View } from "react-native";
+import { Keyboard, KeyboardEvent, Platform, View, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface Options {
@@ -42,7 +42,7 @@ interface Options {
  * nothing is covered, so there's never a double offset.
  */
 export function useKeyboardOverlap({ bottomInset = 0 }: Options = {}) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
   const insets = useSafeAreaInsets();
   const [overlap, setOverlap] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);

@@ -10,8 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View,
-} from "react-native";
+  View, type TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { StudentOtpMatch, api } from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
@@ -111,7 +110,8 @@ export function AuthScreen() {
   // picker has for loading each student's uploaded photo.
   const [pickerToken, setPickerToken] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const codeInputs = useRef<Array<TextInput | null>>([]);
+  const [signupResent, setSignupResent] = useState(false);
+  const codeInputs = useRef<Array<TextInputInstance | null>>([]);
 
   // Inline validation (rules mirror backend/src/lib/validation.ts). The sign-in
   // password is only required, not strength-checked - existing accounts may
@@ -298,7 +298,10 @@ export function AuthScreen() {
       });
       setSignupDevOtp(devCode ?? null);
       setSignupCode("");
+      // Asking again while already on the code step is a resend: say so, since nothing else on screen changes.
+      setSignupResent(signupStep === "code");
       setSignupStep("code");
+      startResendCooldown();
     } catch {
       // The error is already on the auth context and shown under the form.
     }
@@ -765,8 +768,14 @@ export function AuthScreen() {
                         )}
                       </Pressable>
 
-                      <Pressable onPress={handleSignup} disabled={isLoading} hitSlop={8} style={styles.resendButton}>
-                        <Text style={[styles.resendText, { color: colors.accent }]}>Resend code</Text>
+                      <Text style={[styles.resendHint, { color: colors.textMuted }]}>
+                        {signupResent ? "A new code was sent - older codes no longer work. " : `We sent a code to ${signupEmail.trim()}. `}
+                        It can take a minute; check your spam or promotions folder too.
+                      </Text>
+                      <Pressable onPress={handleSignup} disabled={isLoading || resendCooldown > 0} hitSlop={8} style={styles.resendButton}>
+                        <Text style={[styles.resendText, { color: resendCooldown > 0 ? colors.textMuted : colors.accent }]}>
+                          {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend code"}
+                        </Text>
                       </Pressable>
                       <Pressable onPress={() => setSignupStep("form")} hitSlop={8} style={styles.resendButton}>
                         <Text style={[styles.resendText, { color: colors.textMuted }]}>Change email</Text>
@@ -1314,6 +1323,7 @@ const styles = StyleSheet.create({
   codeBox: { flex: 1, maxWidth: 48, height: 58, borderRadius: 13, borderWidth: 1.5, textAlign: "center", fontFamily: typography.bold, fontSize: 20 },
   resendButton: { alignSelf: "center", marginTop: 16 },
   resendText: { fontFamily: typography.semiBold, fontSize: 13 },
+  resendHint: { fontSize: 12, lineHeight: 17, textAlign: "center", marginTop: 12 },
   devChip: { alignSelf: "center", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 18, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
   devChipText: { fontFamily: typography.semiBold, fontSize: 11 },
   studentRow: { minHeight: 76, flexDirection: "row", alignItems: "center", borderRadius: 16, paddingHorizontal: 14, marginBottom: 10 },

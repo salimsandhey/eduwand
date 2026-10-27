@@ -12,8 +12,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   useWindowDimensions,
-  LayoutAnimation,
-} from "react-native";
+  LayoutAnimation, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -246,8 +245,8 @@ export function HomeScreen() {
   const showProfileProgress = (isTeacher || isEnrolmentRole) && !!profileCompletion && profileCompletion.percent < 100;
   // The header avatar is where Skip "lands" the popup (the card shrinks into
   // it), so the user sees where the reminder lives from then on.
-  const profileAvatarRef = useRef<View>(null);
-  const screenOriginRef = useRef<View>(null);
+  const profileAvatarRef = useRef<ViewInstance>(null);
+  const screenOriginRef = useRef<ViewInstance>(null);
   const profilePromptEligible =
     !!user &&
     showProfileProgress &&
@@ -319,7 +318,7 @@ export function HomeScreen() {
     },
     [handleTabBarScroll, catRevealAnim]
   );
-  const heroCarouselRef = useRef<ScrollView>(null);
+  const heroCarouselRef = useRef<ScrollViewInstance>(null);
   const heroAutoAdvanceResumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notificationCount = teacherSummary?.ungradedSubmissionCount ?? 0;
   const heroWidth = Math.max(windowWidth - 32, 0);

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, FlatList, ActivityIndicator, Image, ScrollView } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, FlatList, ActivityIndicator, Image, ScrollView, type TextInputInstance } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
@@ -100,7 +100,7 @@ export function StudentMessagesScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   // The floating tab bar hides while the keyboard is up (FloatingTabBar
   // honours tabBarHideOnKeyboard), so the composer rests above the bar when

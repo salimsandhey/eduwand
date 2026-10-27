@@ -1,4 +1,6 @@
 
+import { normaliseCustomActivity, normaliseFlashcards, normaliseLessonPlan } from "./normalise";
+
 export type LessonPlanStructureType = "5e";
 
 export interface LessonPlanStage {
@@ -203,14 +205,16 @@ export function parseGenerationContent(
     else if (outputType === "presentation") parsed = { slides: parsed };
   }
 
+  // The shape checks above only look at the top level; the normalisers make every nested field the
+  // viewers touch the type they expect (see normalise.ts), so a bad AI field can't crash a screen.
   if (outputType === "lesson_plan" && isLessonPlan(parsed)) {
-    return { ...parsed, type: "lesson_plan" };
+    return { ...normaliseLessonPlan(parsed), type: "lesson_plan" };
   }
   if (outputType === "custom_activity_report" && isCustomActivity(parsed)) {
-    return { ...parsed, type: "custom_activity_report" };
+    return { ...normaliseCustomActivity(parsed), type: "custom_activity_report" };
   }
   if (outputType === "flashcards" && isFlashcards(parsed)) {
-    return { ...parsed, type: "flashcards" };
+    return { ...normaliseFlashcards(parsed), type: "flashcards" };
   }
   if (outputType === "presentation" && isPresentation(parsed)) {
     return { ...parsed, type: "presentation" };

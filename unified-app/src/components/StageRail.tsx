@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, type ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
 import { PipelineStage } from "../api/client";
@@ -15,7 +15,7 @@ const CIRCLE_SIZE = 28;
 
 export function StageRail({ stages, currentKey, onSelect }: StageRailProps) {
   const { colors, pressedOpacity } = useTheme();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const currentIndex = stages.findIndex((s) => s.key === currentKey);
 
   useEffect(() => {

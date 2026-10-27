@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, ImageSourcePropType, Keyboard, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, ImageSourcePropType, Keyboard, LayoutChangeEvent, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from "react-native";
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -35,7 +35,7 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
   const resetTabBarScroll = useTabBarScrollReset();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { isWelcomeActive, isFlying, isMascotDocked, completeWelcome, finishWelcomeSequence, setDockCoordinates } = useWelcomeMascot();
-  const aiButtonRef = useRef<View>(null);
+  const aiButtonRef = useRef<ViewInstance>(null);
 
   // A custom tabBar has to honour tabBarHideOnKeyboard itself (only the
   // default BottomTabBar reads it). Without this the bar rides up on top of

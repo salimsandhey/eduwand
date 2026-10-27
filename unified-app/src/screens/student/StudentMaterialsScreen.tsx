@@ -98,7 +98,7 @@ export function StudentMaterialsScreen() {
                 ))}
                 <Text style={[styles.sectionLabel, { color: colors.textMuted, marginTop: 8 }]}>Lesson materials</Text>
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyState}>

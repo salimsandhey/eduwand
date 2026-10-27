@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { View, type ViewInstance } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { BlurTargetView } from "expo-blur";
 import { useFonts } from "expo-font";
@@ -19,15 +19,18 @@ import { WelcomeMascotProvider, useWelcomeMascot } from "./src/context/WelcomeMa
 import { MascotWelcomeOverlay } from "./src/components/MascotWelcomeOverlay";
 import { OfflineBanner } from "./src/components/OfflineBanner";
 import { lockPortrait } from "./src/utils/safeOrientation";
+import { ErrorBoundary } from "./src/components/ErrorBoundary";
+import { initErrorReporting } from "./src/lib/errorReporting";
 
 applyGlobalTypography();
+initErrorReporting();
 
 function Root() {
   const { user, isRestoring, markMascotWelcomeSeen } = useAuth();
   const { mode } = useTheme();
   const [splashDone, setSplashDone] = useState(false);
   const { startWelcome, welcomeCount, isMascotDocked } = useWelcomeMascot();
-  const blurTargetRef = useRef<View>(null);
+  const blurTargetRef = useRef<ViewInstance>(null);
 
   useEffect(() => {
     lockPortrait();
@@ -97,6 +100,7 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <ErrorBoundary where="app-root" fullScreen>
       <SafeAreaProvider>
         <ThemeProvider>
           <AuthProvider>
@@ -108,6 +112,7 @@ export default function App() {
           </AuthProvider>
         </ThemeProvider>
       </SafeAreaProvider>
+      </ErrorBoundary>
     </GestureHandlerRootView>
   );
 }

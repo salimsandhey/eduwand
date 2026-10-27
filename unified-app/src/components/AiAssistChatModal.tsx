@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, Modal, Image, Animated, Alert, ActivityIndicator, useWindowDimensions, Easing } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, Modal, Image, Animated, Alert, ActivityIndicator, useWindowDimensions, Easing, type ScrollViewInstance } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
@@ -195,7 +195,7 @@ export function AiAssistChatModal({ visible, onClose }: { visible: boolean; onCl
   const [isTyping, setIsTyping] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [isRendered, setIsRendered] = useState(visible);
   const backdropAnim = useRef(new Animated.Value(0)).current;

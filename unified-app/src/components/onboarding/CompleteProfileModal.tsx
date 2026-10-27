@@ -1,5 +1,5 @@
 import { RefObject, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, ImageSourcePropType, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Easing, Image, ImageSourcePropType, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "../../theme/ThemeContext";
@@ -42,14 +42,14 @@ interface CompleteProfileModalProps {
    * into it, so the user sees exactly where the reminder went. Falls back to a
    * plain fade if it can't be measured.
    */
-  skipTargetRef?: RefObject<View | null>;
+  skipTargetRef?: RefObject<ViewInstance | null>;
   /**
    * A view pinned at the top-left of the host screen - the zero point that
    * skipTargetRef and enterFromPoint are measured against (see
    * toModalSpace()). Required for both orb animations; without it the popup
    * falls back to a plain pop-in / fade.
    */
-  hostOriginRef?: RefObject<View | null>;
+  hostOriginRef?: RefObject<ViewInstance | null>;
   /**
    * Where the entrance orb launches from, as a measureInWindow point in the
    * host's window (the AI button the welcome cat docks on). Null = plain pop-in.
@@ -71,7 +71,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 
 type OrbFlight = { startX: number; startY: number; dx: number; dy: number; size: number };
 
-function measure(view: View | null): Promise<Rect | null> {
+function measure(view: ViewInstance | null): Promise<Rect | null> {
   return new Promise((resolve) => {
     if (!view) return resolve(null);
     view.measureInWindow((x, y, width, height) => resolve(width > 0 && height > 0 ? { x, y, width, height } : null));
@@ -92,8 +92,8 @@ export function CompleteProfileModal({ visible, user, imageSource, imageFillsFra
   const contentOpacity = useRef(new Animated.Value(1)).current;
   const [flight, setFlight] = useState<OrbFlight | null>(null);
   const orbs = useRef(ORB_TRAIL.map(makeOrbValues)).current;
-  const cardRef = useRef<View>(null);
-  const rootRef = useRef<View>(null);
+  const cardRef = useRef<ViewInstance>(null);
+  const rootRef = useRef<ViewInstance>(null);
   const isClosingRef = useRef(false);
   // Set on open; the card's first onLayout (only then can it be measured in
   // the modal's window) consumes it and starts the entrance.

@@ -1,5 +1,5 @@
 import { RefObject, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, type ViewInstance } from "react-native";
 import { BlurView } from "expo-blur";
 import Svg, { Path } from "react-native-svg";
 import { useAiAssistantGlow } from "../../context/AiAssistantGlowContext";
@@ -58,13 +58,11 @@ function TravellingStar({ clock, phase, color, sizeScale = 1, peakOpacity = 1, p
   // loop but sit evenly spaced along the path. The wrap happens at the path's
   // ends, where the star is fully transparent, so the jump is never visible.
   const wrapAt = 1 - phase;
-  const progress =
+  const progress = clock.interpolate(
     phase === 0
-      ? clock
-      : clock.interpolate({
-          inputRange: [0, wrapAt, wrapAt + 0.0001, 1],
-          outputRange: [phase, 1, 0, phase],
-        });
+      ? { inputRange: [0, 1], outputRange: [0, 1] }
+      : { inputRange: [0, wrapAt, wrapAt + 0.0001, 1], outputRange: [phase, 1, 0, phase] }
+  );
 
   const offset = progress.interpolate({ inputRange: [0, 1], outputRange: [-TRAVEL, TRAVEL] });
 
@@ -103,7 +101,7 @@ function TravellingStar({ clock, phase, color, sizeScale = 1, peakOpacity = 1, p
 
 interface Props {
   /** The app content to blur behind the overlay (Android blurs only a BlurTargetView). */
-  blurTarget: RefObject<View | null>;
+  blurTarget: RefObject<ViewInstance | null>;
 }
 
 export function AiGeneratingOverlay({ blurTarget }: Props) {

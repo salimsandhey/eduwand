@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { RootStackParamList } from "../../navigation/types";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
+import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { capitalizeFirst } from "../../utils/text";
 import { parseGenerationContent } from "../studio/generation/content";
 import { LessonPlanView } from "../studio/generation/LessonPlanView";
@@ -52,6 +53,7 @@ export function StudentMaterialDetailScreen({ route, navigation }: Props) {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ErrorBoundary where="student-material">
         {content?.type === "lesson_plan" ? (
           <LessonPlanView content={content} editable={false} onChange={noop} sources={[]} topicId={material.topic.id} />
         ) : content?.type === "custom_activity_report" ? (
@@ -63,6 +65,7 @@ export function StudentMaterialDetailScreen({ route, navigation }: Props) {
         ) : (
           <Text style={[styles.plain, { color: colors.textSecondary }]}>{material.content}</Text>
         )}
+        </ErrorBoundary>
       </ScrollView>
     </Screen>
   );

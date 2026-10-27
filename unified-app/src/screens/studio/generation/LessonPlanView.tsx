@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, type ScrollViewInstance, type TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../theme/ThemeContext";
 import { ThemeColors, radius, spacing, typography } from "../../../theme/tokens";
@@ -16,7 +16,7 @@ interface Props {
   sources: ContextSource[];
   topicId: string;
   shownAsIsIds?: Set<string>;
-  scrollRef?: React.RefObject<ScrollView | null>;
+  scrollRef?: React.RefObject<ScrollViewInstance | null>;
   // Which class periods the teacher has ticked off as taught - only relevant
   // when the plan spans more than one class (see stages[].sessions).
   completedSessions?: number[];
@@ -32,7 +32,7 @@ interface Props {
 // leaving it wherever it happened to be - otherwise the last field in a section (e.g. the final
 // objective, or the assessment box) can end up hidden behind the keyboard with no way to see it.
 // A short delay lets the edit-mode layout (and the keyboard's own open animation) settle first.
-function scrollFieldIntoView(inputRef: React.RefObject<TextInput | null>, scrollRef?: React.RefObject<ScrollView | null>) {
+function scrollFieldIntoView(inputRef: React.RefObject<TextInputInstance | null>, scrollRef?: React.RefObject<ScrollViewInstance | null>) {
   if (!scrollRef?.current || !inputRef.current) return;
   setTimeout(() => {
     if (!scrollRef.current || !inputRef.current) return;
@@ -121,8 +121,8 @@ export function BloomTile({ bloom, inline }: { bloom: Bloom; inline?: boolean })
 export function LessonPlanView({ content, editable, onChange, sources, topicId, shownAsIsIds, scrollRef, completedSessions, onToggleSession, completedLessonItems, onToggleLessonItem }: Props) {
   const { colors, cardShadow } = useTheme();
   const [step, setStep] = useState("overview");
-  const overviewInputRef = useRef<TextInput>(null);
-  const assessmentInputRef = useRef<TextInput>(null);
+  const overviewInputRef = useRef<TextInputInstance>(null);
+  const assessmentInputRef = useRef<TextInputInstance>(null);
 
   // Self-describing from the content itself (not a separate classCount prop)
   // so it always matches what the stages actually say, even after an edit.
@@ -470,7 +470,7 @@ export function LessonPlanView({ content, editable, onChange, sources, topicId, 
               <TextInput
                 ref={assessmentInputRef}
                 style={[styles.multilineInput, { color: colors.textPrimary, borderColor: colors.border }]}
-                value={content.assessment}
+                value={content.assessment ?? ""}
                 onChangeText={(assessment) => onChange({ ...content, assessment })}
                 onFocus={() => scrollFieldIntoView(assessmentInputRef, scrollRef)}
                 multiline
@@ -479,7 +479,12 @@ export function LessonPlanView({ content, editable, onChange, sources, topicId, 
           ) : (
             <Card colors={colors} cardShadow={cardShadow}>
               <CardLabel colors={colors}>Assessment</CardLabel>
-              {content.assessment
+              {!(content.assessment ?? "").trim() ? (
+                <Text style={[styles.bodyText, { color: colors.textMuted }]}>
+                  No assessment was generated for this lesson. You can write one by editing the lesson, or generate the lesson again.
+                </Text>
+              ) : null}
+              {String(content.assessment ?? "")
                 .split("\n")
                 .map((l) => l.trim())
                 .filter(Boolean)
@@ -519,10 +524,10 @@ function EditableObjective({
   onCancel: () => void;
   onDone: (v: string) => void;
   colors: any;
-  scrollRef?: React.RefObject<ScrollView | null>;
+  scrollRef?: React.RefObject<ScrollViewInstance | null>;
 }) {
   const [value, setValue] = useState(initial);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   return (
     <View>
       <TextInput
@@ -550,13 +555,13 @@ function EditableActivity({
   onCancel: () => void;
   onDone: (v: NonNullable<LessonPlanContent["activities"]>[number]) => void;
   colors: any;
-  scrollRef?: React.RefObject<ScrollView | null>;
+  scrollRef?: React.RefObject<ScrollViewInstance | null>;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(joinDescription(initial.description));
   const [durationMinutes, setDurationMinutes] = useState(String(initial.durationMinutes));
   const [materials, setMaterials] = useState(initial.materials.join(", "));
-  const titleInputRef = useRef<TextInput>(null);
+  const titleInputRef = useRef<TextInputInstance>(null);
   return (
     <View>
       <TextInput
@@ -621,12 +626,12 @@ function EditableStageActivity({
   onCancel: () => void;
   onDone: (v: LessonPlanStage["activities"][number]) => void;
   colors: any;
-  scrollRef?: React.RefObject<ScrollView | null>;
+  scrollRef?: React.RefObject<ScrollViewInstance | null>;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(joinDescription(initial.description));
   const [materials, setMaterials] = useState(initial.materials.join(", "));
-  const titleInputRef = useRef<TextInput>(null);
+  const titleInputRef = useRef<TextInputInstance>(null);
   return (
     <View>
       <TextInput

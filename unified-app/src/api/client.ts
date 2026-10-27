@@ -1228,6 +1228,10 @@ export interface SubmissionRecord {
   studentStub?: { id: string; fullName: string } & StudentPicture;
   answers: Record<string, string>;
   submittedAt: string;
+  submissionType?: "online" | "photo";
+  // For a photo submission: what was read from the picture (a JSON map of questionId -> text, or one block).
+  ocrExtractedText?: string | null;
+  ocrConfidence?: number | null;
   grade?: GradeRecord | null;
 }
 
@@ -1238,6 +1242,24 @@ export interface QuestionGradeDetail {
   correct: boolean | null;
   marksAwarded: number | null;
   note: string;
+  // Missing on grades made before per-question marks existed.
+  maxMarks?: number;
+  source?: "auto" | "key_match" | "model" | "heuristic" | "teacher";
+  keyBasis?: "teacher_verified" | "ai_generated" | "none";
+  needsReview?: boolean;
+  reviewReason?: string;
+  // The grader's own mark, kept when the teacher changed it.
+  aiMarksAwarded?: number | null;
+  teacherNote?: string;
+}
+
+export interface GradingMeta {
+  model: string;
+  temperature: number | null;
+  promptVersion: string;
+  unverifiedQuestionIds: string[];
+  missingQuestionIds: string[];
+  suspiciousQuestionIds: string[];
 }
 
 export interface GradeRecord {
@@ -1247,6 +1269,7 @@ export interface GradeRecord {
   aiFeedback: string | null;
   aiNextStep: string | null;
   questionDetails: QuestionGradeDetail[] | null;
+  gradingMeta?: GradingMeta | null;
   finalScore: number | null;
   finalFeedback: string | null;
   performanceBand: "level_1" | "level_2" | "level_3" | null;
@@ -2077,9 +2100,14 @@ export const api = {
   },
   createSubmission: (token: string, input: { assignmentId: string; studentStubId: string; answers: Record<string, string> }) =>
     request<SubmissionRecord>("/submissions", { method: "POST", body: JSON.stringify(input) }, token),
-  gradeSubmission: (token: string, submissionId: string) =>
-    request<GradeRecord>(`/submissions/${submissionId}/grade`, { method: "POST" }, token),
-  updateGrade: (token: string, gradeId: string, input: { finalScore?: number; finalFeedback?: string }) =>
+  // regrade: run the grader again on an AI-graded submission (discards the teacher's edits to it).
+  gradeSubmission: (token: string, submissionId: string, options: { regrade?: boolean } = {}) =>
+    request<GradeRecord>(`/submissions/${submissionId}/grade`, { method: "POST", body: JSON.stringify(options) }, token),
+  updateGrade: (
+    token: string,
+    gradeId: string,
+    input: { finalScore?: number; finalFeedback?: string; questionOverrides?: { questionId: string; marksAwarded: number; note?: string }[] }
+  ) =>
     request<GradeRecord>(`/grades/${gradeId}`, { method: "PATCH", body: JSON.stringify(input) }, token),
   releaseGrade: (token: string, gradeId: string) => request<GradeRecord>(`/grades/${gradeId}/release`, { method: "POST" }, token),
   releaseGrades: (token: string, assignmentId: string) =>

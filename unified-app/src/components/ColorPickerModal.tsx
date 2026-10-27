@@ -10,8 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  View,
-} from "react-native";
+  View, type ViewInstance } from "react-native";
 import Svg, { Rect, Defs, LinearGradient, Stop } from "react-native-svg";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
@@ -82,7 +81,7 @@ export function ColorPickerModal({
   const [s, setS] = useState(initial.s);
   const [v, setV] = useState(initial.v);
   const [hexInput, setHexInput] = useState(hsvToHex(initial.h, initial.s, initial.v));
-  const svRef = useRef<View>(null);
+  const svRef = useRef<ViewInstance>(null);
 
   const [isRendered, setIsRendered] = useState(visible);
   const backdropAnim = useRef(new Animated.Value(0)).current;
@@ -150,7 +149,7 @@ export function ColorPickerModal({
       callback();
     });
   }
-  const hueRef = useRef<View>(null);
+  const hueRef = useRef<ViewInstance>(null);
   const svLayout = useRef({ x: 0, y: 0 });
   const hueLayout = useRef({ x: 0, y: 0 });
 

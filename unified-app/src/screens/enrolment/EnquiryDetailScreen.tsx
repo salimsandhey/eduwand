@@ -17,8 +17,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   NativeSyntheticEvent,
-  NativeScrollEvent,
-} from "react-native";
+  NativeScrollEvent, type ScrollViewInstance } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
@@ -260,7 +259,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
   });
 
   // Used by the compact header's "scroll to top" tap.
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
 
   const [activeTab, setActiveTab] = useState<DetailTab>("lead");
   // "More details" (Logged/Consent/Family/DOB facts, moved into the hero

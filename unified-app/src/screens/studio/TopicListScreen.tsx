@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Image, Modal, Keyboard, useWindowDimensions } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Image, Modal, Keyboard, useWindowDimensions, type TextInputInstance } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
@@ -46,8 +46,8 @@ export function TopicListScreen({ navigation, route }: Props) {
   const [schoolSubjects, setSchoolSubjects] = useState<Subject[]>([]);
   const [showNewTopicSubjectPicker, setShowNewTopicSubjectPicker] = useState(false);
   const [subjectQuery, setSubjectQuery] = useState("");
-  const nameInputRef = useRef<TextInput>(null);
-  const searchInputRef = useRef<TextInput>(null);
+  const nameInputRef = useRef<TextInputInstance>(null);
+  const searchInputRef = useRef<TextInputInstance>(null);
 
   // Keyboard continuity between the two steps. The keyboard only stays up
   // while some text field is focused, and Android drops it the instant a

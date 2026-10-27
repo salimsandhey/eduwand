@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet, ScrollView, ActivityIndicator, Animated, Easing } from "react-native";
-import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -55,11 +55,19 @@ export function StudentAssignmentSubmitScreen({ route, navigation }: Props) {
   }, [progressTarget, progress]);
   const progressWidth = progress.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"], extrapolate: "clamp" });
 
+  // The image picker (not the document picker) re-encodes to JPEG, so an iPhone's
+  // HEIC photo is never uploaded raw.
   async function pickPhoto() {
-    const result = await DocumentPicker.getDocumentAsync({ type: "image/*", copyToCacheDirectory: true });
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError("Photo library permission is required to choose a photo");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: "images", quality: 0.8 });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
-    setPhoto({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType ?? "image/jpeg" });
+    const name = (asset.fileName ?? "answer-photo").replace(/\.(heic|heif)$/i, "") + (/\.(jpe?g|png|webp)$/i.test(asset.fileName ?? "") ? "" : ".jpg");
+    setPhoto({ uri: asset.uri, name, mimeType: asset.mimeType ?? "image/jpeg" });
   }
 
   async function submit() {
