@@ -118,6 +118,9 @@ export function TeacherCalendar({
   const hoverIndexRef = useRef<number | null>(null);
 
   const isIndividual = user?.accountType === "individual";
+  // Counsellors and front desk use this calendar too, for their tasks only -
+  // classes and the timetable exist just for teachers.
+  const hasClasses = user?.role === "teacher";
   const weekDates = useMemo(() => weekOf(new Date(), weekOffset), [weekOffset]);
 
   const activeIndex = useMemo(
@@ -450,9 +453,9 @@ export function TeacherCalendar({
     ? "Today"
     : selectedDate.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
   const summary = [
-    `${selectedDay.periods.length} ${selectedDay.periods.length === 1 ? "class" : "classes"}`,
+    hasClasses ? `${selectedDay.periods.length} ${selectedDay.periods.length === 1 ? "class" : "classes"}` : null,
     `${pendingCount} ${pendingCount === 1 ? "task" : "tasks"} pending`,
-  ].join(" · ");
+  ].filter(Boolean).join(" · ");
 
   // The date displayed inside the active slider thumb
   const activeDisplayIdx = hoverIndex !== null ? hoverIndex : activeIndex;
@@ -651,72 +654,80 @@ export function TeacherCalendar({
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {error ? <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text> : null}
 
-          {selectedDay.periods.length > 0 ? (
-            <View style={styles.section}>
-              {selectedDay.periods.map((period) => {
-                const isNow =
-                  isSelectedToday &&
-                  nowMinutes >= toMinutes(period.startTime) &&
-                  nowMinutes < toMinutes(period.endTime);
-                const isOver = isSelectedToday && nowMinutes >= toMinutes(period.endTime);
-                const isNext = period.id === nextPeriodId;
-                return (
-                  <View key={period.id} style={[styles.periodRow, isOver && { opacity: 0.5 }]}>
-                    <View
-                      style={[
-                        styles.periodAccent,
-                        { backgroundColor: isNow ? colors.accent : colors.border },
-                      ]}
-                    />
-                    <View style={styles.periodTime}>
-                      <Text style={[styles.periodTimeText, { color: colors.textPrimary }]}>
-                        {period.startTime}
-                      </Text>
-                      <Text style={[styles.periodTimeSub, { color: colors.textMuted }]}>
-                        {period.endTime}
-                      </Text>
-                    </View>
-                    <View style={styles.periodBody}>
-                      <Text style={[styles.periodTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                        {classLabel(period)} · {capitalizeFirst(period.subject)}
-                      </Text>
-                      {period.room ? (
-                        <Text style={[styles.periodMeta, { color: colors.textMuted }]}>
-                          Room {period.room}
-                        </Text>
-                      ) : null}
-                    </View>
-                    {isNow || isNext ? (
-                      <View
-                        style={[
-                          styles.statusPill,
-                          { backgroundColor: isNow ? colors.accent : colors.accentSoft },
-                        ]}
-                      >
-                        <Text
+          {hasClasses ? (
+            <>
+              {selectedDay.periods.length > 0 ? (
+                <View style={styles.section}>
+                  {selectedDay.periods.map((period) => {
+                    const isNow =
+                      isSelectedToday &&
+                      nowMinutes >= toMinutes(period.startTime) &&
+                      nowMinutes < toMinutes(period.endTime);
+                    const isOver = isSelectedToday && nowMinutes >= toMinutes(period.endTime);
+                    const isNext = period.id === nextPeriodId;
+                    return (
+                      <View key={period.id} style={[styles.periodRow, isOver && { opacity: 0.5 }]}>
+                        <View
                           style={[
-                            styles.statusPillText,
-                            { color: isNow ? colors.accentOn : colors.accent },
+                            styles.periodAccent,
+                            { backgroundColor: isNow ? colors.accent : colors.border },
                           ]}
-                        >
-                          {isNow ? "Now" : "Up next"}
-                        </Text>
+                        />
+                        <View style={styles.periodTime}>
+                          <Text style={[styles.periodTimeText, { color: colors.textPrimary }]}>
+                            {period.startTime}
+                          </Text>
+                          <Text style={[styles.periodTimeSub, { color: colors.textMuted }]}>
+                            {period.endTime}
+                          </Text>
+                        </View>
+                        <View style={styles.periodBody}>
+                          <Text style={[styles.periodTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                            {classLabel(period)} · {capitalizeFirst(period.subject)}
+                          </Text>
+                          {period.room ? (
+                            <Text style={[styles.periodMeta, { color: colors.textMuted }]}>
+                              Room {period.room}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {isNow || isNext ? (
+                          <View
+                            style={[
+                              styles.statusPill,
+                              { backgroundColor: isNow ? colors.accent : colors.accentSoft },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.statusPillText,
+                                { color: isNow ? colors.accentOn : colors.accent },
+                              ]}
+                            >
+                              {isNow ? "Now" : "Up next"}
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
-                    ) : null}
-                  </View>
-                );
-              })}
-            </View>
-          ) : (
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              No classes scheduled on this day.
-            </Text>
-          )}
+                    );
+                  })}
+                </View>
+              ) : (
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  No classes scheduled on this day.
+                </Text>
+              )}
 
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            </>
+          ) : null}
 
-          {/* Teacher personal tasks for the day */}
+          {/* Personal tasks for the day */}
           <View style={styles.section}>
+            {!hasClasses && !isLoading && selectedDay.tasks.length === 0 && !showAdd ? (
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>No tasks on this day.</Text>
+            ) : null}
+
             {selectedDay.tasks.map((task) => (
               <View key={task.id} style={styles.taskRow}>
                 <Pressable
@@ -887,19 +898,21 @@ export function TeacherCalendar({
                 {showAdd ? "Cancel" : "Add task"}
               </Text>
             </Pressable>
-            <Pressable
-              onPress={() => {
-                setShowAgenda(false);
-                navigation.navigate("Timetable");
-              }}
-              style={styles.footerAction}
-              accessibilityRole="button"
-            >
-              <Ionicons name="calendar-outline" size={18} color={colors.accent} />
-              <Text style={[styles.footerText, { color: colors.accent }]}>
-                {isIndividual ? "Set up timetable" : "My timetable"}
-              </Text>
-            </Pressable>
+            {hasClasses ? (
+              <Pressable
+                onPress={() => {
+                  setShowAgenda(false);
+                  navigation.navigate("Timetable");
+                }}
+                style={styles.footerAction}
+                accessibilityRole="button"
+              >
+                <Ionicons name="calendar-outline" size={18} color={colors.accent} />
+                <Text style={[styles.footerText, { color: colors.accent }]}>
+                  {isIndividual ? "Set up timetable" : "My timetable"}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </ScrollView>
       </SheetModal>

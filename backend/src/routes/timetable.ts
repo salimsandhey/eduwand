@@ -129,6 +129,10 @@ const slotInclude = { classSection: { select: { className: true, sectionName: tr
 
 const scoped = (app: FastifyInstance) => [app.authenticate, app.requireSchoolScope, requireRoles("teacher")];
 
+// The home-screen calendar and its personal tasks are shared with the
+// enrolment staff, who have no timetable - their agenda is tasks only.
+const calendarScoped = (app: FastifyInstance) => [app.authenticate, app.requireSchoolScope, requireRoles("teacher", "counsellor", "front_desk")];
+
 export async function timetableRoutes(app: FastifyInstance) {
   // --- Timetable management: school admin/leadership, or an individual
   // teacher for their own personal school (authorizeForSchool's rule). ---
@@ -224,7 +228,7 @@ export async function timetableRoutes(app: FastifyInstance) {
     }
   );
 
-  // --- The signed-in teacher's own view ---
+  // --- The signed-in user's own view ---
 
   app.get("/calendar/timetable", { onRequest: scoped(app) }, async (request) => {
     const slots = await prisma.timetableSlot.findMany({
@@ -236,8 +240,8 @@ export async function timetableRoutes(app: FastifyInstance) {
   });
 
   // One call powers the home-screen calendar: for each day in the range, the
-  // periods the timetable puts on that weekday plus the teacher's own tasks.
-  app.get<{ Querystring: { from?: string; to?: string } }>("/calendar/agenda", { onRequest: scoped(app) }, async (request, reply) => {
+  // periods the timetable puts on that weekday plus the user's own tasks.
+  app.get<{ Querystring: { from?: string; to?: string } }>("/calendar/agenda", { onRequest: calendarScoped(app) }, async (request, reply) => {
     const from = parseDate(request.query?.from);
     const to = parseDate(request.query?.to);
     if (!from || !to || to < from) return validationError(reply, "from and to must be YYYY-MM-DD dates, with to on or after from");
@@ -282,7 +286,7 @@ export async function timetableRoutes(app: FastifyInstance) {
     return { data: { days }, meta: {} };
   });
 
-  app.post<{ Body: TaskBody }>("/calendar/tasks", { onRequest: scoped(app) }, async (request, reply) => {
+  app.post<{ Body: TaskBody }>("/calendar/tasks", { onRequest: calendarScoped(app) }, async (request, reply) => {
     const body = request.body ?? {};
     const taskDate = parseDate(body.taskDate);
     if (!body.title?.trim() || !taskDate) return validationError(reply, "title and taskDate (YYYY-MM-DD) are required");
@@ -309,7 +313,7 @@ export async function timetableRoutes(app: FastifyInstance) {
     return reply.code(201).send({ data: { id: task.id, title: task.title, notes: task.notes, taskDate: formatDate(task.taskDate), dueTime: task.dueTime, isDone: task.isDone }, meta: {} });
   });
 
-  app.patch<{ Params: { id: string }; Body: TaskBody }>("/calendar/tasks/:id", { onRequest: scoped(app) }, async (request, reply) => {
+  app.patch<{ Params: { id: string }; Body: TaskBody }>("/calendar/tasks/:id", { onRequest: calendarScoped(app) }, async (request, reply) => {
     const existing = await prisma.calendarTask.findFirst({ where: { id: request.params.id, teacherUserId: request.user.sub } });
     if (!existing) return reply.code(404).send({ data: null, error: { code: "not_found", message: "Task not found" } });
 
@@ -348,7 +352,7 @@ export async function timetableRoutes(app: FastifyInstance) {
     return { data: { id: task.id, title: task.title, notes: task.notes, taskDate: formatDate(task.taskDate), dueTime: task.dueTime, isDone: task.isDone }, meta: {} };
   });
 
-  app.delete<{ Params: { id: string } }>("/calendar/tasks/:id", { onRequest: scoped(app) }, async (request, reply) => {
+  app.delete<{ Params: { id: string } }>("/calendar/tasks/:id", { onRequest: calendarScoped(app) }, async (request, reply) => {
     const existing = await prisma.calendarTask.findFirst({ where: { id: request.params.id, teacherUserId: request.user.sub }, select: { id: true } });
     if (!existing) return reply.code(404).send({ data: null, error: { code: "not_found", message: "Task not found" } });
     await prisma.calendarTask.delete({ where: { id: existing.id } });

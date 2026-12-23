@@ -8,7 +8,10 @@
     "unified-app"
   ],
   "scripts": {
-    "dev:backend": "npm run dev --workspace=backend"
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:admin-dashboard": "npm run dev --workspace=admin-dashboard",
+    "dev:unified-app": "npm run start --workspace=unified-app",
+    "dev:web": "npm run dev --prefix web"
   },
   "overrides": {
     "react": "19.3.0",

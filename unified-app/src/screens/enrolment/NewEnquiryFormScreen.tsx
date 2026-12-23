@@ -17,9 +17,8 @@ import { rules, phoneInput } from "../../utils/validation";
 import { api, EnquirySource, GuardianRelation, PossibleDuplicate, ClassSection, FormField } from "../../api/client";
 import { capitalizeFirst, formatEnumLabel } from "../../utils/text";
 
-const SOURCES: EnquirySource[] = ["phone", "walk_in", "website", "referral", "event", "social"];
+const SOURCES: EnquirySource[] = ["walk_in", "phone", "website", "referral", "event", "social"];
 const GUARDIAN_RELATIONS: GuardianRelation[] = ["mother", "father", "guardian", "other"];
-type IntakeFlow = "walk_in" | "remote";
 
 type Props = NativeStackScreenProps<RootStackParamList, "NewEnquiryForm">;
 
@@ -31,7 +30,6 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
   const [contactPhone, setContactPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [source, setSource] = useState<EnquirySource>("phone");
-  const [intakeFlow, setIntakeFlow] = useState<IntakeFlow>("remote");
   const [gradeInterest, setGradeInterest] = useState("");
   const [studentName, setStudentName] = useState("");
   const [studentDateOfBirth, setStudentDateOfBirth] = useState("");
@@ -44,6 +42,8 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
   const [classSections, setClassSections] = useState<ClassSection[]>([]);
   const [intakeFields, setIntakeFields] = useState<FormField[]>([]);
   const [formResponses, setFormResponses] = useState<Record<string, unknown>>({});
+  // A walk-in parent is at the desk, so only then do we ask for the full intake.
+  const isWalkIn = source === "walk_in";
 
   useEffect(() => {
     if (!accessToken) return;
@@ -169,32 +169,40 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>How did they enquire?</Text>
           <View style={styles.chipRow}>
-            <Pressable
-              onPress={() => { setIntakeFlow("walk_in"); setSource("walk_in"); }}
-              style={({ pressed }) => [styles.chip, { backgroundColor: intakeFlow === "walk_in" ? colors.accent : colors.surfaceRaised, borderColor: intakeFlow === "walk_in" ? colors.accent : colors.border }, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[styles.chipText, { color: intakeFlow === "walk_in" ? colors.accentOn : colors.textSecondary }]}>Walk-in</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => { setIntakeFlow("remote"); setSource("phone"); }}
-              style={({ pressed }) => [styles.chip, { backgroundColor: intakeFlow === "remote" ? colors.accent : colors.surfaceRaised, borderColor: intakeFlow === "remote" ? colors.accent : colors.border }, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[styles.chipText, { color: intakeFlow === "remote" ? colors.accentOn : colors.textSecondary }]}>Phone / website</Text>
-            </Pressable>
+            {SOURCES.map((s) => {
+              const active = source === s;
+              return (
+                <Pressable
+                  key={s}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    { backgroundColor: active ? colors.accent : colors.surfaceRaised, borderColor: active ? colors.accent : colors.border },
+                    pressed && { opacity: pressedOpacity },
+                  ]}
+                  onPress={() => setSource(s)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, { color: active ? colors.accentOn : colors.textSecondary }]}>
+                    {s === "walk_in" ? "Walk-in" : formatEnumLabel(s)}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
           <Text style={[styles.flowHint, { color: colors.textMuted }]}>
-            {intakeFlow === "walk_in" ? "Capture the full intake while the parent is here." : "Name, phone and grade are enough to save this lead and complete it later."}
+            {isWalkIn ? "Capture the full intake while the parent is here." : "Name, phone and grade are enough to save this lead and complete it later."}
           </Text>
         </View>
 
         {}
-        {intakeFlow === "walk_in" ? <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
+        {isWalkIn ? <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Profile photo (optional)</Text>
           <ProfilePhotoPicker value={photoPick} onChange={setPhotoPick} />
         </View> : null}
 
         {}
-        {intakeFlow === "walk_in" ? <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
+        {isWalkIn ? <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Student details</Text>
 
           <Text style={[styles.label, { color: colors.textSecondary }]}>Student name (optional)</Text>
@@ -324,27 +332,6 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Preferences & Context</Text>
 
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Lead source</Text>
-          <View style={styles.chipRow}>
-            {SOURCES.map((s) => {
-              const active = source === s;
-              return (
-                <Pressable
-                  key={s}
-                  style={({ pressed }) => [
-                    styles.chip,
-                    { backgroundColor: active ? colors.accent : colors.surfaceRaised, borderColor: active ? colors.accent : colors.border },
-                    pressed && { opacity: pressedOpacity },
-                  ]}
-                  onPress={() => setSource(s)}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.chipText, { color: active ? colors.accentOn : colors.textSecondary }]}>{formatEnumLabel(s)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
           <Text style={[styles.label, { color: colors.textSecondary }]}>Grade of interest (optional)</Text>
           {gradeOptions.length > 0 ? (
             <View style={styles.chipRow}>
@@ -388,7 +375,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
         </View>
 
         {}
-        {intakeFlow === "walk_in" && intakeFields.length > 0 ? (
+        {isWalkIn && intakeFields.length > 0 ? (
           <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
             <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Additional details</Text>
             <DynamicFormFields fields={intakeFields} values={formResponses} onChange={setFormResponse} />
@@ -446,7 +433,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
             ) : (
               <View style={styles.buttonInner}>
                 <Ionicons name="checkmark-circle-outline" size={18} color={colors.accentOn} />
-                <Text style={[styles.saveButtonText, { color: colors.accentOn }]}>{intakeFlow === "walk_in" ? "Save full enquiry" : "Save lead for later"}</Text>
+                <Text style={[styles.saveButtonText, { color: colors.accentOn }]}>{isWalkIn ? "Save full enquiry" : "Save lead for later"}</Text>
               </View>
             )}
           </Pressable>

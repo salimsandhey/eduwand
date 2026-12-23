@@ -103,7 +103,8 @@ export function AuthScreen() {
   // pre-date the current password rules.
   const loginV = useFormErrors({ email, password }, { email: rules.email(), password: rules.required("Password") });
   const resetRequestV = useFormErrors({ resetEmail }, { resetEmail: rules.email() });
-  const resetV = useFormErrors({ resetCode, newPassword }, { resetCode: rules.otp(), newPassword: rules.newPassword("New password") });
+  const resetCodeV = useFormErrors({ resetCode }, { resetCode: rules.otp() });
+  const resetV = useFormErrors({ newPassword }, { newPassword: rules.newPassword("New password") });
   const signupV = useFormErrors(
     { signupFullName, signupEmail, signupPassword, signupWorkspaceName },
     {
@@ -230,6 +231,7 @@ export function AuthScreen() {
     try {
       const result = await api.requestPasswordReset(resetEmail.trim());
       setDevResetOtp(result.devOtp ?? null);
+      setResetCode("");
       setStaffMode("forgot-reset");
     } catch (err) {
       setResetError(err instanceof Error ? err.message : "Could not send reset code");
@@ -238,12 +240,16 @@ export function AuthScreen() {
     }
   }
 
+  // One tap on the single page: verify the emailed code, then change the password.
   async function handleResetPassword() {
-    if (!resetV.submit()) return;
+    const codeOk = resetCodeV.submit();
+    const passwordOk = resetV.submit();
+    if (!codeOk || !passwordOk) return;
     setIsResetLoading(true);
     setResetError(null);
     try {
-      await api.resetPassword(resetEmail.trim(), resetCode.trim(), newPassword);
+      const { resetToken } = await api.verifyResetCode(resetEmail.trim(), resetCode.trim());
+      await api.resetPassword(resetEmail.trim(), resetToken, newPassword);
       setResetMessage("Password updated. You can log in now.");
       setStaffMode("login");
       setPassword("");
@@ -640,7 +646,7 @@ export function AuthScreen() {
                   {staffMode === "forgot-reset" ? (
                     <View style={[styles.formContainer, styles.authCard, { backgroundColor: colors.surface }]}>
                       <Text style={[styles.inputLabel, { color: colors.textPrimary }]}>Reset code</Text>
-                      <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: resetV.error("resetCode") ? colors.danger : colors.border }]}>
+                      <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: resetCodeV.error("resetCode") ? colors.danger : colors.border }]}>
                         <Ionicons name="key-outline" size={20} color={colors.accent} style={styles.inputIcon} />
                         <TextInput
                           style={[styles.input, { color: colors.textPrimary }]}
@@ -651,10 +657,10 @@ export function AuthScreen() {
                           maxLength={6}
                           value={resetCode}
                           onChangeText={(v) => setResetCode(v.replace(/\D/g, ""))}
-                          onBlur={() => resetV.blur("resetCode")}
+                          onBlur={() => resetCodeV.blur("resetCode")}
                         />
                       </View>
-                      <FieldError message={resetV.error("resetCode")} />
+                      <FieldError message={resetCodeV.error("resetCode")} />
 
                       <Text style={[styles.inputLabel, { color: colors.textPrimary }]}>New password</Text>
                       <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: resetV.error("newPassword") ? colors.danger : colors.border }]}>

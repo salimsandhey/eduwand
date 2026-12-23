@@ -6,7 +6,7 @@ import { Validator } from "../lib/validation";
 import { AppJwtPayload } from "../types/fastify-jwt";
 import { sendEmail, sendEmailInBackground } from "../lib/email/sender";
 import { loginCodeEmail, securityAlertEmail } from "../lib/email/templates";
-import { generateOtpCode, isDevOtpMode, hashOtpCode, compareOtpCode, OTP_TTL_MS, MAX_OTP_ATTEMPTS, OTP_REQUEST_WINDOW_MS, MAX_OTP_REQUESTS_PER_WINDOW } from "../lib/otp";
+import { generateLoginOtp, isDevOtpMode, hashOtpCode, compareOtpCode, OTP_TTL_MS, MAX_OTP_ATTEMPTS, OTP_REQUEST_WINDOW_MS, MAX_OTP_REQUESTS_PER_WINDOW } from "../lib/otp";
 
 const ACCESS_TOKEN_EXPIRY = "15m";
 const REFRESH_TOKEN_EXPIRY = "30d";
@@ -20,10 +20,25 @@ interface RequestPasswordResetBody {
   email: string;
 }
 
-interface ResetPasswordBody {
+interface VerifyResetCodeBody {
   email: string;
   code: string;
+}
+
+interface ResetPasswordBody {
+  email: string;
+  resetToken: string;
   newPassword: string;
+}
+
+// Issued by /auth/verify-reset-code once the emailed code checks out, and
+// required by /auth/reset-password. Not an access token (type differs), so it
+// can't be used to call the API.
+const RESET_TOKEN_EXPIRY = "10m";
+interface ResetTokenPayload {
+  type: "password_reset";
+  email: string;
+  rid: string;
 }
 
 // Five wrong passwords lock the account for 15 minutes. Hashed once at boot so a
@@ -211,7 +226,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     let devCode: string | undefined;
     if (user && recentRequests < MAX_OTP_REQUESTS_PER_WINDOW) {
-      const code = generateOtpCode();
+      const code = generateLoginOtp();
       const otpCodeHash = await hashOtpCode(code);
 
       await prisma.passwordResetRequest.updateMany({
@@ -230,16 +245,15 @@ export async function authRoutes(app: FastifyInstance) {
     }
   );
 
-  app.post<{ Body: ResetPasswordBody }>(
-    "/auth/reset-password",
+  app.post<{ Body: VerifyResetCodeBody }>(
+    "/auth/verify-reset-code",
     { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
     async (request, reply) => {
     const v = new Validator();
     const email = v.email("email", request.body?.email);
     const code = typeof request.body?.code === "string" ? request.body.code.trim() : "";
     if (!/^\d{6}$/.test(code)) v.fail("code", "Enter the 6-digit code from your email");
-    const newPassword = v.password("newPassword", request.body?.newPassword, "New password");
-    if (v.hasErrors || !email || !newPassword) return v.reject(reply);
+    if (v.hasErrors || !email) return v.reject(reply);
 
     const resetRequest = await prisma.passwordResetRequest.findFirst({
       where: { email, consumedAt: null, expiresAt: { gt: new Date() } },
@@ -264,6 +278,43 @@ export async function authRoutes(app: FastifyInstance) {
         error: { code: "invalid_otp", message: "Incorrect code" },
       });
     }
+
+    const payload: ResetTokenPayload = { type: "password_reset", email, rid: resetRequest.id };
+    const resetToken = app.jwt.sign(payload as unknown as AppJwtPayload, { expiresIn: RESET_TOKEN_EXPIRY });
+    return { data: { resetToken }, meta: {} };
+    }
+  );
+
+  app.post<{ Body: ResetPasswordBody }>(
+    "/auth/reset-password",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (request, reply) => {
+    const v = new Validator();
+    const email = v.email("email", request.body?.email);
+    const resetToken = typeof request.body?.resetToken === "string" ? request.body.resetToken : "";
+    if (!resetToken) v.fail("resetToken", "Verify your code first");
+    const newPassword = v.password("newPassword", request.body?.newPassword, "New password");
+    if (v.hasErrors || !email || !newPassword) return v.reject(reply);
+
+    const expired = () =>
+      reply.code(401).send({
+        data: null,
+        error: { code: "invalid_or_expired_otp", message: "Your verification expired. Request a new code." },
+      });
+
+    let payload: ResetTokenPayload;
+    try {
+      payload = app.jwt.verify(resetToken) as unknown as ResetTokenPayload;
+    } catch {
+      return expired();
+    }
+    if (payload.type !== "password_reset" || payload.email !== email) return expired();
+
+    // Single use: the request it was issued for must still be unconsumed.
+    const resetRequest = await prisma.passwordResetRequest.findFirst({
+      where: { id: payload.rid, email, consumedAt: null },
+    });
+    if (!resetRequest) return expired();
 
     const user = await prisma.appUser.findUnique({ where: { email } });
     if (!user) {

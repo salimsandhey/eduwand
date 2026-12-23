@@ -154,18 +154,6 @@ function teacherFirstName(fullName?: string) {
   return capitalizeFirst(fullName.trim().split(/\s+/)[0] ?? "Teacher");
 }
 
-function getWeekDates(referenceDate: Date): Date[] {
-  const monday = new Date(referenceDate);
-  const dayOffset = referenceDate.getDay() === 0 ? -6 : 1 - referenceDate.getDay();
-  monday.setDate(referenceDate.getDate() + dayOffset);
-
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + index);
-    return date;
-  });
-}
-
 export function HomeScreen() {
   const { user, accessToken, markOnboardingTourSeen, dismissProfilePrompt } = useAuth();
   const splashDone = useSplashDone();
@@ -181,8 +169,6 @@ export function HomeScreen() {
 
   const isEnrolmentRole = user ? ENROLMENT_ROLES.includes(user.role) : false;
   const isTeacher = user?.role === "teacher";
-  const today = new Date();
-  const weekDates = getWeekDates(today);
   const teacherProfileImage = user
     ? resolveUserImageSource({
         id: user.id,
@@ -539,6 +525,7 @@ export function HomeScreen() {
           showsVerticalScrollIndicator={false}
           onScroll={handleEnrolmentScroll}
           scrollEventThrottle={16}
+          scrollEnabled={!isCalendarDragging}
         >
           <>
             <View style={styles.enrolmentHeader}>
@@ -612,25 +599,7 @@ export function HomeScreen() {
                   </Pressable>
                 </View>
               </View>
-              <View style={styles.teacherWeekRow} accessibilityLabel="Current week calendar">
-                {weekDates.map((date) => {
-                  const isToday = date.toDateString() === today.toDateString();
-                  return (
-                    <View
-                      key={date.toISOString()}
-                      style={[
-                        styles.teacherWeekDay,
-                        { backgroundColor: isToday ? colors.accent : colors.surfaceRaised },
-                      ]}
-                    >
-                      <Text style={[styles.teacherWeekDayLabel, { color: isToday ? colors.accentOn : colors.textMuted }]}>
-                        {date.toLocaleDateString("en-IN", { weekday: "short" })}
-                      </Text>
-                      <Text style={[styles.teacherWeekDate, { color: isToday ? colors.accentOn : colors.textPrimary }]}>{date.getDate()}</Text>
-                    </View>
-                  );
-                })}
-              </View>
+              <TeacherCalendar onDragStateChange={setIsCalendarDragging} />
             </View>
 
             <View style={styles.dashboardBody}>
@@ -1987,29 +1956,6 @@ const styles = StyleSheet.create({
     gap: 7,
     borderRadius: 22,
     padding: 3,
-  },
-  teacherWeekRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 16,
-  },
-  teacherWeekDay: {
-    width: 40,
-    minHeight: 52,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  teacherWeekDayLabel: {
-    fontSize: 10,
-    lineHeight: 14,
-    fontWeight: "700",
-  },
-  teacherWeekDate: {
-    marginTop: 2,
-    fontSize: 15,
-    lineHeight: 19,
-    fontWeight: "800",
   },
   teacherIconButton: {
     width: 36,

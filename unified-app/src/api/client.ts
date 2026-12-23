@@ -3,7 +3,7 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000/api/v1
 // a class join link opens - see class-join.ts on the backend and
 // ClassJoinPage.tsx on admin-dashboard. Separate from EXPO_PUBLIC_API_URL
 // since it's a different app/host.
-const ADMIN_URL = process.env.EXPO_PUBLIC_ADMIN_URL ?? "http://localhost:5173";
+const ADMIN_URL = process.env.EXPO_PUBLIC_ADMIN_URL ?? "http://localhost:5180";
 
 // admin-dashboard hosts the classroom Display/Control pages for a live quick
 // check (see present.ts) - same reasoning as getClassJoinLink above.
@@ -1613,10 +1613,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email }),
     }),
-  resetPassword: (email: string, code: string, newPassword: string) =>
+  verifyResetCode: (email: string, code: string) =>
+    request<{ resetToken: string }>("/auth/verify-reset-code", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+    }),
+  resetPassword: (email: string, resetToken: string, newPassword: string) =>
     request<{ message: string }>("/auth/reset-password", {
       method: "POST",
-      body: JSON.stringify({ email, code, newPassword }),
+      body: JSON.stringify({ email, resetToken, newPassword }),
     }),
 
   requestStudentOtp: (email: string) =>
