@@ -34,6 +34,8 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
   const [studentName, setStudentName] = useState("");
   const [studentDateOfBirth, setStudentDateOfBirth] = useState("");
   const [guardianRelation, setGuardianRelation] = useState<GuardianRelation | null>(null);
+  const [guardianRelationOther, setGuardianRelationOther] = useState("");
+  const [relationOtherFocused, setRelationOtherFocused] = useState(false);
   const [photoPick, setPhotoPick] = useState<PickedPhoto>({ type: "none" });
   const [consentCaptured, setConsentCaptured] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -81,7 +83,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
       contactEmail: rules.email(false, "Email"),
       studentName: rules.personName("Student name", false),
       studentDateOfBirth: rules.dateOfBirth("Date of birth", 0, false),
-      gradeInterest: rules.label("Grade of interest", false, 60),
+      gradeInterest: rules.label("Grade of interest", true, 60),
     }
   );
 
@@ -125,6 +127,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
         studentName: studentName.trim() || undefined,
         studentDateOfBirth: studentDateOfBirth || undefined,
         guardianRelation: guardianRelation ?? undefined,
+        guardianRelationOther: guardianRelation === "other" ? guardianRelationOther.trim() || undefined : undefined,
         consentCaptured,
         formResponses: Object.keys(formResponses).length > 0 ? formResponses : undefined,
       });
@@ -160,7 +163,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {}
         <View style={styles.titleSection}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>New Enquiry</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Capture a new lead</Text>
           <Text style={[styles.subtitle, { color: colors.textMuted }]}>
             Capture the essentials now, then continue at the right pace for the family.
           </Text>
@@ -326,13 +329,29 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
               );
             })}
           </View>
+          {guardianRelation === "other" ? (
+            <View style={[styles.inputRow, { backgroundColor: colors.surfaceRaised, borderColor: relationOtherFocused ? colors.accent : colors.border, marginTop: 10 }]}>
+              <Ionicons name="people-outline" size={16} color={relationOtherFocused ? colors.accent : colors.textMuted} style={styles.inputIcon} />
+              <TextInput
+                style={[styles.input, { color: colors.textPrimary }]}
+                placeholder="e.g. Uncle, Grandmother"
+                placeholderTextColor={colors.textMuted}
+                value={guardianRelationOther}
+                onChangeText={setGuardianRelationOther}
+                autoCapitalize="words"
+                maxLength={60}
+                onFocus={() => setRelationOtherFocused(true)}
+                onBlur={() => setRelationOtherFocused(false)}
+              />
+            </View>
+          ) : null}
         </View>
 
         {}
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Preferences & Context</Text>
 
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Grade of interest (optional)</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Grade of interest</Text>
           {gradeOptions.length > 0 ? (
             <View style={styles.chipRow}>
               {gradeOptions.map((grade) => {
@@ -345,7 +364,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
                       { backgroundColor: active ? colors.accent : colors.surfaceRaised, borderColor: active ? colors.accent : colors.border },
                       pressed && { opacity: pressedOpacity },
                     ]}
-                    onPress={() => setGradeInterest(active ? "" : grade)}
+                    onPress={() => setGradeInterest(grade)}
                     accessibilityRole="button"
                   >
                     <Text style={[styles.chipText, { color: active ? colors.accentOn : colors.textSecondary }]}>{capitalizeFirst(grade)}</Text>

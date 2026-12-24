@@ -36,6 +36,8 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
   const [studentName, setStudentName] = useState("");
   const [studentDateOfBirth, setStudentDateOfBirth] = useState("");
   const [guardianRelation, setGuardianRelation] = useState<GuardianRelation | null>(null);
+  const [guardianRelationOther, setGuardianRelationOther] = useState("");
+  const [relationOtherFocused, setRelationOtherFocused] = useState(false);
   const [photoPick, setPhotoPick] = useState<PickedPhoto>({ type: "none" });
   const [classSections, setClassSections] = useState<ClassSection[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -50,7 +52,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
       contactEmail: rules.email(false, "Email"),
       studentName: rules.personName("Student name", false),
       studentDateOfBirth: rules.dateOfBirth("Date of birth", 0, false),
-      gradeInterest: rules.label("Grade of interest", false, 60),
+      gradeInterest: rules.label("Grade of interest", true, 60),
     }
   );
 
@@ -81,6 +83,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
           setStudentName(enquiry.studentName ?? "");
           setStudentDateOfBirth(enquiry.studentDateOfBirth?.slice(0, 10) ?? "");
           setGuardianRelation(enquiry.guardianRelation ?? null);
+          setGuardianRelationOther(enquiry.guardianRelationOther ?? "");
           if (enquiry.avatarKey) {
             setPhotoPick({ type: "avatar", avatarKey: enquiry.avatarKey });
           } else if (enquiry.photoMimeType) {
@@ -133,6 +136,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
         studentName: studentName.trim() || undefined,
         studentDateOfBirth: studentDateOfBirth || undefined,
         guardianRelation: guardianRelation ?? undefined,
+        guardianRelationOther: guardianRelation === "other" ? guardianRelationOther.trim() || undefined : undefined,
       });
       toast.success("Changes saved");
 
@@ -297,6 +301,22 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
               );
             })}
           </View>
+          {guardianRelation === "other" ? (
+            <View style={[styles.inputRow, { backgroundColor: colors.surfaceRaised, borderColor: relationOtherFocused ? colors.accent : colors.border, marginTop: 10 }]}>
+              <Ionicons name="people-outline" size={16} color={relationOtherFocused ? colors.accent : colors.textMuted} style={styles.inputIcon} />
+              <TextInput
+                style={[styles.input, { color: colors.textPrimary }]}
+                placeholder="e.g. Uncle, Grandmother"
+                placeholderTextColor={colors.textMuted}
+                value={guardianRelationOther}
+                onChangeText={setGuardianRelationOther}
+                autoCapitalize="words"
+                maxLength={60}
+                onFocus={() => setRelationOtherFocused(true)}
+                onBlur={() => setRelationOtherFocused(false)}
+              />
+            </View>
+          ) : null}
         </View>
 
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
@@ -323,7 +343,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
             })}
           </View>
 
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Grade of interest (optional)</Text>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Grade of interest</Text>
           {gradeOptions.length > 0 ? (
             <View style={styles.chipRow}>
               {gradeOptions.map((grade) => {
@@ -336,7 +356,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
                       { backgroundColor: active ? colors.accent : colors.surfaceRaised, borderColor: active ? colors.accent : colors.border },
                       pressed && { opacity: pressedOpacity },
                     ]}
-                    onPress={() => setGradeInterest(active ? "" : grade)}
+                    onPress={() => setGradeInterest(grade)}
                     accessibilityRole="button"
                   >
                     <Text style={[styles.chipText, { color: active ? colors.accentOn : colors.textSecondary }]}>{capitalizeFirst(grade)}</Text>

@@ -136,6 +136,7 @@ interface CreateEnquiryBody {
   studentName?: string;
   studentDateOfBirth?: string;
   guardianRelation?: string;
+  guardianRelationOther?: string;
   formResponses?: Record<string, unknown>;
   academicYearId?: string;
   familyId?: string;
@@ -154,6 +155,7 @@ interface UpdateEnquiryBody {
   studentName?: string;
   studentDateOfBirth?: string;
   guardianRelation?: string;
+  guardianRelationOther?: string;
   formResponses?: Record<string, unknown>;
   feePlanId?: string | null;
 }
@@ -322,7 +324,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
       const contactEmail = v.email("contactEmail", body.contactEmail, false, "Contact email");
       const studentName = v.personName("studentName", body.studentName, "Student name", false);
       const studentDateOfBirth = v.dateOfBirth("studentDateOfBirth", body.studentDateOfBirth, "Date of birth", 0, false);
-      const gradeInterest = v.label("gradeInterest", body.gradeInterest, "Grade of interest", false, 60);
+      const gradeInterest = v.label("gradeInterest", body.gradeInterest, "Grade of interest", true, 60);
       if (!body.source) v.fail("source", "Source is required");
       else if (!VALID_SOURCES.includes(body.source)) v.fail("source", `Source must be one of ${VALID_SOURCES.join(", ")}`);
       if (v.hasErrors || !contactName || !contactPhone) return v.reject(reply);
@@ -348,6 +350,13 @@ export async function enquiryRoutes(app: FastifyInstance) {
             error: { code: "validation_error", message: "familyId must belong to this school" },
           });
         }
+      }
+
+      if (body.guardianRelationOther !== undefined && body.guardianRelationOther.trim().length > 60) {
+        return reply.code(400).send({
+          data: null,
+          error: { code: "validation_error", message: "Relationship must be 60 characters or fewer" },
+        });
       }
 
       if (body.guardianRelation && !VALID_GUARDIAN_RELATIONS.includes(body.guardianRelation)) {
@@ -380,6 +389,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
           studentName,
           studentDateOfBirth,
           guardianRelation: body.guardianRelation,
+          guardianRelationOther: body.guardianRelation === "other" ? body.guardianRelationOther?.trim() || null : null,
           formResponses: body.formResponses as Prisma.InputJsonValue | undefined,
           status: "new",
         },
@@ -436,7 +446,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
         const rowName = rv.personName("contactName", row.contactName, "Contact name");
         const rowPhone = rv.phone("contactPhone", row.contactPhone, true, "Contact phone number");
         const rowEmail = rv.email("contactEmail", row.contactEmail, false, "Contact email");
-        const rowGrade = rv.label("gradeInterest", row.gradeInterest, "Grade of interest", false, 60);
+        const rowGrade = rv.label("gradeInterest", row.gradeInterest, "Grade of interest", true, 60);
         if (!row.source) rv.fail("source", "Source is required");
         else if (!VALID_SOURCES.includes(row.source)) rv.fail("source", `Source must be one of ${VALID_SOURCES.join(", ")}`);
         if (rv.hasErrors || !rowName || !rowPhone) {
@@ -576,7 +586,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
       const patchEmail = body.contactEmail !== undefined ? (v.email("contactEmail", body.contactEmail, false, "Contact email") ?? null) : undefined;
       const patchStudentName = body.studentName !== undefined ? v.personName("studentName", body.studentName, "Student name", false) : undefined;
       const patchStudentDob = body.studentDateOfBirth ? v.dateOfBirth("studentDateOfBirth", body.studentDateOfBirth, "Date of birth", 0, false) : undefined;
-      const patchGrade = body.gradeInterest !== undefined ? v.label("gradeInterest", body.gradeInterest, "Grade of interest", false, 60) : undefined;
+      const patchGrade = body.gradeInterest !== undefined ? v.label("gradeInterest", body.gradeInterest, "Grade of interest", true, 60) : undefined;
       if (body.lostReason !== undefined) v.note("lostReason", body.lostReason, "Lost reason", { max: 500 });
       if (v.hasErrors) return v.reject(reply);
 
@@ -634,6 +644,13 @@ export async function enquiryRoutes(app: FastifyInstance) {
         }
       }
 
+      if (body.guardianRelationOther !== undefined && body.guardianRelationOther.trim().length > 60) {
+        return reply.code(400).send({
+          data: null,
+          error: { code: "validation_error", message: "Relationship must be 60 characters or fewer" },
+        });
+      }
+
       if (body.guardianRelation && !VALID_GUARDIAN_RELATIONS.includes(body.guardianRelation)) {
         return reply.code(400).send({
           data: null,
@@ -667,6 +684,12 @@ export async function enquiryRoutes(app: FastifyInstance) {
           studentName: patchStudentName,
           studentDateOfBirth: patchStudentDob,
           guardianRelation: body.guardianRelation,
+          guardianRelationOther:
+            body.guardianRelation === undefined && body.guardianRelationOther === undefined
+              ? undefined
+              : body.guardianRelation && body.guardianRelation !== "other"
+                ? null
+                : body.guardianRelationOther?.trim() || null,
           feePlanId: body.feePlanId,
           formResponses: mergedFormResponses as Prisma.InputJsonValue | undefined,
         },

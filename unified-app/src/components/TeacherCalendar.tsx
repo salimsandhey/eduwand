@@ -4,6 +4,7 @@ import {
   Text,
   Pressable,
   TextInput,
+  type TextInputInstance,
   StyleSheet,
   ActivityIndicator,
   ScrollView,
@@ -99,6 +100,8 @@ export function TeacherCalendar({
   const [error, setError] = useState<string | null>(null);
   const [showAgenda, setShowAgenda] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  // Switching Quick task / With time must not drop the keyboard, so the input is re-focused.
+  const titleInputRef = useRef<TextInputInstance>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newTaskType, setNewTaskType] = useState<"quick" | "scheduled">("quick");
   const [newDueTime, setNewDueTime] = useState("");
@@ -783,7 +786,11 @@ export function TeacherCalendar({
                     return (
                       <Pressable
                         key={opt.key}
-                        onPress={() => setNewTaskType(opt.key)}
+                        onPress={() => {
+                          setNewTaskType(opt.key);
+                          titleInputRef.current?.focus();
+                        }}
+                        focusable={false}
                         style={[
                           styles.typeToggleChip,
                           {
@@ -809,6 +816,7 @@ export function TeacherCalendar({
 
                 <View style={styles.addRow}>
                   <TextInput
+                    ref={titleInputRef}
                     value={newTitle}
                     onChangeText={setNewTitle}
                     placeholder={newTaskType === "scheduled" ? "e.g. Meeting with Principal" : "Task title..."}
@@ -882,22 +890,22 @@ export function TeacherCalendar({
           </View>
 
           <View style={styles.footerRow}>
-            <Pressable
-              onPress={() => {
-                setShowAdd((v) => !v);
-                setNewTitle("");
-                setNewDueTime("");
-                setNewTaskType("quick");
-                setAddError(null);
-              }}
-              style={styles.footerAction}
-              accessibilityRole="button"
-            >
-              <Ionicons name={showAdd ? "close" : "add"} size={18} color={colors.accent} />
-              <Text style={[styles.footerText, { color: colors.accent }]}>
-                {showAdd ? "Cancel" : "Add task"}
-              </Text>
-            </Pressable>
+            {showAdd ? null : (
+              <Pressable
+                onPress={() => {
+                  setShowAdd(true);
+                  setNewTitle("");
+                  setNewDueTime("");
+                  setNewTaskType("quick");
+                  setAddError(null);
+                }}
+                style={styles.footerAction}
+                accessibilityRole="button"
+              >
+                <Ionicons name="add" size={18} color={colors.accent} />
+                <Text style={[styles.footerText, { color: colors.accent }]}>Add task</Text>
+              </Pressable>
+            )}
             {hasClasses ? (
               <Pressable
                 onPress={() => {

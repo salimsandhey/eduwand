@@ -1222,7 +1222,12 @@ function ActionCard({
         </View>
         <Ionicons name="arrow-forward" size={13} color={tone} style={styles.actionArrow} />
       </View>
-      <Text style={[styles.actionLabel, { color: colors.textPrimary }]} numberOfLines={2}>
+      <Text
+        style={[styles.actionLabel, { color: colors.textPrimary }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+      >
         {label}
       </Text>
       <Text style={[styles.actionHint, { color: tone }]} numberOfLines={1}>

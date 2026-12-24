@@ -144,7 +144,7 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
           setFullName(draft?.fullName ?? enquiry?.studentName ?? "");
           setDateOfBirth(draft?.dateOfBirth ?? enquiry?.studentDateOfBirth?.slice(0, 10) ?? "");
           const matching = enquiry?.gradeInterest ? sections.find((cs) => cs.className === enquiry.gradeInterest) : undefined;
-          setClassSectionId(draft?.classSectionId ?? matching?.id ?? (sections.length > 0 ? sections[0].id : null));
+          setClassSectionId(draft?.classSectionId ?? matching?.id ?? null);
           setGuardianName(draft?.guardianName ?? enquiry?.contactName ?? "");
           setGuardianContact(draft?.guardianContact ?? enquiry?.contactPhone ?? "");
           setAdmissionDate(draft?.admissionDate ?? new Date().toISOString().slice(0, 10));

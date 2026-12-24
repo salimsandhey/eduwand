@@ -152,7 +152,7 @@ export function BulkUploadScreen() {
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>1. Pick a CSV file</Text>
           <Text style={[styles.meta, { color: colors.textMuted }]}>
-            Columns: contact_name, contact_phone, contact_email, source, grade_interest, consent_captured
+            Columns: contact_name, contact_phone, contact_email, source, grade_interest, consent_captured. Name, phone, source and grade_interest are required.
           </Text>
           <Pressable
             style={({ pressed }) => [

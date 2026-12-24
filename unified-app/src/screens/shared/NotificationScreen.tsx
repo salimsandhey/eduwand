@@ -117,8 +117,8 @@ export function NotificationScreen({ navigation }: Props) {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <PageHeader
           eyebrow="Workspace"
-          title="Notifications"
-          subtitle="Follow-ups, fresh leads, and items that need attention."
+          title="Needs your attention"
+          subtitle="Follow-ups, fresh leads, and overdue items in one place."
           icon="notifications-outline"
           metrics={[
             { label: "Unread", value: items.length, tone: "accent" },

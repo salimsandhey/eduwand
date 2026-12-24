@@ -538,6 +538,7 @@ export interface Enquiry {
   studentName: string | null;
   studentDateOfBirth: string | null;
   guardianRelation: GuardianRelation | null;
+  guardianRelationOther: string | null;
   photoMimeType: string | null;
   avatarKey: string | null;
   status: EnquiryStatus;
@@ -674,6 +675,7 @@ export interface CreateEnquiryInput {
   studentName?: string;
   studentDateOfBirth?: string;
   guardianRelation?: GuardianRelation;
+  guardianRelationOther?: string;
   formResponses?: Record<string, unknown>;
   academicYearId?: string;
   familyId?: string;
@@ -692,6 +694,7 @@ export interface UpdateEnquiryInput {
   studentName?: string;
   studentDateOfBirth?: string;
   guardianRelation?: GuardianRelation;
+  guardianRelationOther?: string;
   formResponses?: Record<string, unknown>;
 }
 

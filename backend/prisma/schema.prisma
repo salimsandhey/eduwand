@@ -400,6 +400,8 @@ model Enquiry {
   studentDateOfBirth    DateTime?    @map("student_date_of_birth") @db.Date
   // guardianRelation is one of: mother, father, guardian, other
   guardianRelation      String?      @map("guardian_relation")
+  // Free-text relationship, only meaningful when guardianRelation is "other"
+  guardianRelationOther String?      @map("guardian_relation_other")
   // Profile photo: either an uploaded file (photoLocation/photoMimeType, via
   // the Storage interface - backend/src/lib/storage.ts) or a picked preset
   // avatar (avatarKey, one of unified-app's bundled avatar-01..avatar-10).

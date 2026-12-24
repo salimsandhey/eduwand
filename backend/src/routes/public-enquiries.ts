@@ -27,7 +27,7 @@ export async function publicEnquiryRoutes(app: FastifyInstance) {
       const contactName = v.personName("contactName", body.contactName, "Your name");
       const contactPhone = v.phone("contactPhone", body.contactPhone, true, "Phone number");
       const contactEmail = v.email("contactEmail", body.contactEmail, false, "Email");
-      const gradeInterest = v.label("gradeInterest", body.gradeInterest, "Grade of interest", false, 60);
+      const gradeInterest = v.label("gradeInterest", body.gradeInterest, "Grade of interest", true, 60);
       if (!body.schoolId) v.fail("schoolId", "School is required");
       if (v.hasErrors || !contactName || !contactPhone) return v.reject(reply);
 
