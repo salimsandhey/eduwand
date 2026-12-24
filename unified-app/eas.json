@@ -16,6 +16,13 @@
         "EXPO_PUBLIC_API_URL": "https://api.eduwand.com/api/v1"
       }
     },
+    "uat": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api-uat.eduwand.com/api/v1",
+        "EXPO_PUBLIC_ADMIN_URL": "https://admin-uat.eduwand.com"
+      }
+    },
     "production": {
       "android": {
         "buildType": "app-bundle"

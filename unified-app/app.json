@@ -2,7 +2,7 @@
   "expo": {
     "name": "EduWand",
     "slug": "eduwand",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "default",
     "icon": "./assets/brand/eduwand-icon.png",
     "assetBundlePatterns": [
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.eduwand.app",
-      "buildNumber": "11",
+      "buildNumber": "12",
       "icon": "./assets/brand/eduwand-icon.png",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false

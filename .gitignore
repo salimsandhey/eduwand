@@ -16,3 +16,6 @@ backend/var/
 /docs/
 
 .worktrees/
+
+# Brand kit (distributed as a zip, not tracked)
+/EduWand-Brand-Kit/
