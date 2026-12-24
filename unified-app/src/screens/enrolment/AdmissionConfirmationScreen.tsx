@@ -47,6 +47,11 @@ type Props = NativeStackScreenProps<RootStackParamList, "AdmissionConfirmation">
 
 export function AdmissionConfirmationScreen({ route, navigation }: Props) {
   const { enquiryId } = route.params;
+  // "apply" fills the application and moves the lead to Applied; "join"
+  // confirms joining (class + date) and creates the student.
+  const [enquiryStatus, setEnquiryStatus] = useState<string | null>(null);
+  const mode: "apply" | "join" =
+    route.params.mode ?? (enquiryStatus === "application" || enquiryStatus === "admitted" || enquiryStatus === "enrolled" ? "join" : "apply");
   const { accessToken } = useAuth();
   const toast = useToast();
   const { colors, cardShadow, pressedOpacity } = useTheme();
@@ -118,6 +123,7 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
         ]);
         setClassSections(sections);
         setAdmission(admissionInfo);
+        setEnquiryStatus(enquiryRes.data?.status ?? null);
         setDetailFields(admissionInfo.fields ?? []);
         if (checklistResult && checklistResult.fields.length > 0) {
           setChecklist(checklistResult.fields.map((f) => ({ key: f.key, label: f.label, required: f.isRequired })));
@@ -207,8 +213,39 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
     Animated.spring(buttonScale, { toValue: 1, useNativeDriver: true }).start();
   }
 
+  async function submitApplication() {
+    if (!accessToken) return;
+    if (!v.submit()) {
+      setError("Please fix the highlighted fields");
+      setStep(v.errors.fullName || v.errors.dateOfBirth ? "student" : "guardian");
+      return;
+    }
+    setIsSaving(true);
+    setError(null);
+    try {
+      await api.saveAdmissionDraft(accessToken, enquiryId, {
+        fullName: fullName || undefined,
+        dateOfBirth: dateOfBirth || undefined,
+        classSectionId: classSectionId || undefined,
+        guardianName: guardianName || undefined,
+        guardianContact: guardianContact || undefined,
+        admissionDate: admissionDate || undefined,
+        ...dynamicValues,
+      });
+      const alreadyApplied = enquiryStatus === "application" || enquiryStatus === "admitted";
+      if (!alreadyApplied) await api.updateEnquiry(accessToken, enquiryId, { status: "application" });
+      toast.success(alreadyApplied ? "Application saved" : "Application submitted");
+      navigation.goBack();
+    } catch (err) {
+      setError(describeError(err, "Couldn't submit the application"));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   async function submit() {
     if (!accessToken) return;
+    if (mode === "apply") return submitApplication();
     const valid = v.submit();
     if (!valid || !classSectionId) {
       setError(!classSectionId ? "Choose a class / section" : "Please fix the highlighted fields");
@@ -227,7 +264,7 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
         guardianContact: guardianContact || undefined,
         admissionDate,
       });
-      toast.success("Admission confirmed");
+      toast.success("Joined - student record created");
       navigation.replace("EnquiryDetail", { enquiryId });
     } catch (err) {
       if (v.applyServerError(err)) {
@@ -303,8 +340,11 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
     <Screen edges={["bottom"]}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.titleSection}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Confirm Admission</Text>
-          <Text style={[styles.subtitle, { color: colors.textMuted }]}>Work through each step, then review before confirming.</Text>
+          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+            {mode === "apply"
+              ? "Fill what the family has now - it saves as you go. Submit when it's complete."
+              : "Choose the class and joining date. This creates the student's record."}
+          </Text>
         </View>
 
         {draftSavedAt ? (
@@ -535,7 +575,7 @@ export function AdmissionConfirmationScreen({ route, navigation }: Props) {
                 ) : (
                   <View style={styles.buttonInner}>
                     <Ionicons name="checkmark-circle-outline" size={18} color={colors.accentOn} />
-                    <Text style={[styles.saveButtonText, { color: colors.accentOn }]}>Confirm Admission</Text>
+                    <Text style={[styles.saveButtonText, { color: colors.accentOn }]}>{mode === "apply" ? "Submit application" : "Confirm joining"}</Text>
                   </View>
                 )}
               </Pressable>

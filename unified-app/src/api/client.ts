@@ -548,8 +548,87 @@ export interface Enquiry {
   consentCaptured: boolean;
   formResponses: Record<string, unknown> | null;
   erasedAt: string | null;
+  referredBy: string | null;
+  nextFollowUpAt: string | null;
+  lastContactedAt: string | null;
+  visitAt: string | null;
+  visitedAt: string | null;
+  interestLevel: InterestLevel | null;
+  owner?: { id: string; fullName: string } | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type InterestLevel = "hot" | "warm" | "cold";
+export type CallOutcome = "no_answer" | "call_back" | "interested" | "visit_booked" | "not_joining";
+
+export interface LogCallInput {
+  outcome: CallOutcome;
+  note?: string;
+  nextFollowUpAt?: string;
+  visitAt?: string;
+  lostReason?: string;
+  interestLevel?: InterestLevel;
+}
+
+export interface EnquiryCallLog {
+  id: string;
+  outcome: CallOutcome;
+  note: string | null;
+  nextFollowUpAt: string | null;
+  createdAt: string;
+  user: { fullName: string } | null;
+}
+
+/** One row on the Today list. */
+export interface TodayLead {
+  id: string;
+  avatarKey: string | null;
+  studentName: string | null;
+  contactName: string;
+  contactPhone: string;
+  gradeInterest: string | null;
+  status: EnquiryStatus;
+  source: EnquirySource;
+  nextFollowUpAt: string | null;
+  visitAt: string | null;
+  visitedAt: string | null;
+  interestLevel: InterestLevel | null;
+  lastContactedAt: string | null;
+  ownerUserId: string | null;
+  owner: { fullName: string } | null;
+  callLogs: { outcome: CallOutcome; createdAt: string }[];
+}
+
+export interface TodayList {
+  late: TodayLead[];
+  today: TodayLead[];
+  visits: TodayLead[];
+}
+
+export interface TodayProgress {
+  callsToday: number;
+  visitsDoneToday: number;
+  newToday: number;
+  joinedLast30Days: number;
+  streakDays: number;
+}
+
+export interface EnquiryLookupMatch {
+  id: string;
+  studentName: string | null;
+  contactName: string;
+  gradeInterest: string | null;
+  status: EnquiryStatus;
+  familyId: string | null;
+  canOpen: boolean;
+  createdAt: string;
+}
+
+export interface Assignee {
+  id: string;
+  fullName: string;
+  role: string;
 }
 
 export interface EnquiryStageHistoryEntry {
@@ -594,7 +673,7 @@ export interface EnquiryNote {
   createdAt: string;
 }
 
-export type ActivityType = "stage_change" | "note_added" | "task_created" | "task_sent";
+export type ActivityType = "stage_change" | "note_added" | "task_created" | "task_sent" | "call_logged";
 export type ActivityCategory = "lead" | "communication" | "admission";
 
 export interface ActivityItem {
@@ -634,6 +713,8 @@ export interface EnquiryDetail extends Enquiry {
   pipeline: EnquiryPipelineInfo;
   followUpSummary: FollowUpSummary;
   admissionSummary: AdmissionSummary;
+  callLogs: EnquiryCallLog[];
+  family: { id: string; enquiries: { id: string; studentName: string | null; gradeInterest: string | null; status: EnquiryStatus }[] } | null;
 }
 
 export interface AdmissionDraft {
@@ -679,6 +760,9 @@ export interface CreateEnquiryInput {
   formResponses?: Record<string, unknown>;
   academicYearId?: string;
   familyId?: string;
+  referredBy?: string;
+  nextFollowUpAt?: string;
+  siblings?: { studentName: string; gradeInterest: string }[];
 }
 
 export interface UpdateEnquiryInput {
@@ -696,6 +780,10 @@ export interface UpdateEnquiryInput {
   guardianRelation?: GuardianRelation;
   guardianRelationOther?: string;
   formResponses?: Record<string, unknown>;
+  referredBy?: string;
+  nextFollowUpAt?: string | null;
+  visitAt?: string | null;
+  interestLevel?: InterestLevel | null;
 }
 
 export interface AcademicYear {
@@ -1664,8 +1752,22 @@ export const api = {
   sendStudentCommunication: (token: string, body: string) =>
     request<CommunicationMessage>("/student/communications", { method: "POST", body: JSON.stringify({ body }) }, token),
 
-  listEnquiries: (token: string, params: { status?: string; source?: string; ownerUserId?: string; academicYearId?: string } = {}) =>
-    requestEnvelope<Enquiry[]>(`/enquiries${toQueryString(params)}`, {}, token),
+  listEnquiries: (
+    token: string,
+    params: { status?: string; source?: string; ownerUserId?: string; academicYearId?: string; q?: string; page?: string; pageSize?: string } = {}
+  ) => requestEnvelope<Enquiry[]>(`/enquiries${toQueryString(params)}`, {}, token),
+  getTodayList: (token: string, params: { dayStart: string; dayEnd: string; scope?: "mine" | "all" }) =>
+    requestEnvelope<TodayList>(`/enquiries/today${toQueryString(params)}`, {}, token),
+  lookupEnquiriesByPhone: (token: string, phone: string) =>
+    request<EnquiryLookupMatch[]>(`/enquiries/lookup${toQueryString({ phone })}`, {}, token),
+  listEnquiryAssignees: (token: string) => request<Assignee[]>("/enquiries/assignees", {}, token),
+  logEnquiryCall: (token: string, id: string, input: LogCallInput) =>
+    request<Enquiry>(`/enquiries/${id}/calls`, { method: "POST", body: JSON.stringify(input) }, token),
+  recordVisitResult: (
+    token: string,
+    id: string,
+    input: { attended: boolean; interestLevel?: InterestLevel; note?: string; nextFollowUpAt?: string }
+  ) => request<Enquiry>(`/enquiries/${id}/visit-result`, { method: "POST", body: JSON.stringify(input) }, token),
   createEnquiry: (token: string, input: CreateEnquiryInput) =>
     requestEnvelope<Enquiry>("/enquiries", { method: "POST", body: JSON.stringify(input) }, token),
   getEnquiry: (token: string, id: string) =>

@@ -21,11 +21,8 @@ import { useSplashDone } from "../../context/SplashContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { ThemeColors, softCardShadow } from "../../theme/tokens";
 import { Screen } from "../../components/Screen";
-import { getStatusColor } from "../../theme/statusColors";
 import {
   api,
-  Enquiry,
-  FollowUpTask,
   TeacherDashboardSummary,
   TeacherNudge,
   TeacherDashboardActivityItem,
@@ -47,8 +44,26 @@ import { TeacherCalendar } from "../../components/TeacherCalendar";
 import { TeacherNotificationsSheet, NUDGE_TYPE_COLORS, renderNudgeText } from "../../components/TeacherNotificationsSheet";
 import { useTabBarClearance } from "../../navigation/useTabBarClearance";
 import { MadeWithLoveFooter } from "../../components/MadeWithLoveFooter";
+import { SegmentedControl } from "../../components/SegmentedControl";
+import { AppreciationCard } from "../../components/leads/AppreciationCard";
+import { LeadRow } from "../../components/leads/LeadRow";
+import { LogCallSheet } from "../../components/leads/LogCallSheet";
+import { VisitResultSheet } from "../../components/leads/VisitResultSheet";
+import { useTodayWork } from "../../hooks/useTodayWork";
+import type { TodayLead } from "../../api/client";
 
 const ENROLMENT_ROLES = ["front_desk", "counsellor", "admin", "leadership"];
+
+const ENROLMENT_SUMMARY = {
+  late: { kicker: "OVERDUE", title: "Late calls", icon: "alert-circle-outline" as const, accent: "#E5484D", graphic: decorativeAssets.teacherAssignment },
+  today: { kicker: "TO CALL", title: "Calls today", icon: "call-outline" as const, accent: "#6E56CF", graphic: decorativeAssets.teacherLessonCat },
+  visits: { kicker: "COMING IN", title: "Visits today", icon: "walk-outline" as const, accent: "#D9890B", graphic: decorativeAssets.classBooks },
+  joined: { kicker: "LAST 30 DAYS", title: "Joined", icon: "school-outline" as const, accent: "#2FA678", graphic: decorativeAssets.checkCircle },
+};
+
+type WorkSection = "late" | "today" | "visits";
+const WORK_SECTION_TITLE: Record<WorkSection, string> = { visits: "Visits today", late: "Late calls", today: "Call today" };
+const WORK_SECTION_TONE: Record<WorkSection, string> = { visits: "#E5A72D", late: "#F2675B", today: "#7359D9" };
 
 // TESTING ONLY - while the "Complete your profile" popup is still being
 // polished: show it on every app launch, ignoring a saved Skip (Skip still
@@ -100,27 +115,6 @@ function getActivityTypeConfig(type: TeacherDashboardActivityItem["type"], color
   return map[type] ?? { icon: "document-text-outline", color: colors.accent, bg: colors.accentSoft };
 }
 
-const AVATAR_SOURCES: ImageSourcePropType[] = [
-  require("../../../assets/avatars/avatar-01.png"),
-  require("../../../assets/avatars/avatar-02.png"),
-  require("../../../assets/avatars/avatar-03.png"),
-  require("../../../assets/avatars/avatar-04.png"),
-  require("../../../assets/avatars/avatar-05.png"),
-  require("../../../assets/avatars/avatar-06.png"),
-  require("../../../assets/avatars/avatar-07.png"),
-  require("../../../assets/avatars/avatar-08.png"),
-  require("../../../assets/avatars/avatar-09.png"),
-  require("../../../assets/avatars/avatar-10.png"),
-];
-
-interface Stats {
-  totalLeads: number;
-  newEnquiries: number;
-  followUps: number;
-  visitsToday: number;
-  converted: number;
-}
-
 function greeting(): string {
   const hour = new Date().getHours();
   if (hour < 12) return "Good morning";
@@ -138,15 +132,6 @@ function formatRelativeTime(dateString: string): string {
   const diffHours = Math.floor(diffMins / 60);
   if (diffHours < 24) return `${diffHours} hour${diffHours === 1 ? "" : "s"} ago`;
   return past.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
-
-function formatSource(value: string): string {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function getAvatarSource(seed: string) {
-  const hash = seed.split("").reduce((total, char) => total + char.charCodeAt(0), 0);
-  return AVATAR_SOURCES[hash % AVATAR_SOURCES.length];
 }
 
 function teacherFirstName(fullName?: string) {
@@ -181,10 +166,13 @@ export function HomeScreen() {
     : null;
   const profileImageFillsFrame = user ? userImageFillsFrame(user) : false;
 
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [recentEnquiries, setRecentEnquiries] = useState<Enquiry[]>([]);
-  const [pendingTasks, setPendingTasks] = useState<FollowUpTask[]>([]);
-  const [isLoadingStats, setIsLoadingStats] = useState(false);
+  // Admissions home: today's calls / visits / progress.
+  const todayWork = useTodayWork(isEnrolmentRole);
+  const todayRemaining = todayWork.counts.late + todayWork.counts.today + todayWork.counts.visits;
+  const [workFilter, setWorkFilter] = useState<WorkSection | null>(null);
+  const toggleWorkFilter = (key: WorkSection) => setWorkFilter((current) => (current === key ? null : key));
+  const [callLead, setCallLead] = useState<TodayLead | null>(null);
+  const [visitLead, setVisitLead] = useState<TodayLead | null>(null);
 
   const [teacherSummary, setTeacherSummary] = useState<TeacherDashboardSummary | null>(null);
   const [nudges, setNudges] = useState<TeacherNudge[] | null>(null);
@@ -324,7 +312,7 @@ export function HomeScreen() {
   const [typedTeacherName, setTypedTeacherName] = useState("");
 
   useEffect(() => {
-    if (!isTeacher) return;
+    if (!isTeacher && !isEnrolmentRole) return;
     setTypedTeacherName("");
     let index = 0;
     const interval = setInterval(() => {
@@ -335,29 +323,10 @@ export function HomeScreen() {
       }
     }, 70);
     return () => clearInterval(interval);
-  }, [teacherDisplayName, isTeacher]);
+  }, [teacherDisplayName, isTeacher, isEnrolmentRole]);
 
-  const followUpCount = stats?.followUps ?? 0;
-
-  useEffect(() => {
-    if (!isEnrolmentRole) return;
-    notificationBellAnimation.setValue(0);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(notificationBellAnimation, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(notificationBellAnimation, { toValue: 0, duration: 0, useNativeDriver: true }),
-        Animated.delay(2800),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [isEnrolmentRole, notificationBellAnimation]);
-
-  useEffect(() => {
-    if (!isEnrolmentRole || followUpCount === 0) return;
-    notificationBadgeScale.setValue(0.7);
-    Animated.spring(notificationBadgeScale, { toValue: 1, friction: 5, tension: 150, useNativeDriver: true }).start();
-  }, [isEnrolmentRole, notificationBadgeScale, followUpCount]);
+  // Bell badge on the admissions home = calls that are already late.
+  const followUpCount = todayWork.counts.late;
 
   useEffect(() => {
     if (!isTeacher) return;
@@ -446,52 +415,6 @@ export function HomeScreen() {
     else setOpenAgendaSignal((n) => n + 1);
   }
 
-  const loadStats = useCallback(async () => {
-    if (!accessToken || !isEnrolmentRole) return;
-    setIsLoadingStats(true);
-    try {
-      const [newRes, followUps, visitScheduledRes, visitDoneRes, allEnquiriesRes] = await Promise.all([
-        api.listEnquiries(accessToken, { status: "new" }),
-        api.listFollowUpTasks(accessToken, { status: "pending" }),
-        api.listEnquiries(accessToken, { status: "visit_scheduled" }),
-        api.listEnquiries(accessToken, { status: "visit_done" }),
-        api.listEnquiries(accessToken),
-      ]);
-
-      const allEnquiries = allEnquiriesRes.data ?? [];
-      const convertedStage = stages.find((stage) => stage.isConverted);
-      const convertedCount = convertedStage
-        ? allEnquiries.filter((enquiry) => enquiry.status === convertedStage.key).length
-        : 0;
-
-      setStats({
-        totalLeads: (allEnquiriesRes.meta?.totalCount as number) ?? allEnquiries.length,
-        newEnquiries: (newRes.meta?.totalCount as number) ?? newRes.data?.length ?? 0,
-        followUps: followUps.length,
-        visitsToday:
-          ((visitScheduledRes.meta?.totalCount as number) ?? visitScheduledRes.data?.length ?? 0) +
-          ((visitDoneRes.meta?.totalCount as number) ?? visitDoneRes.data?.length ?? 0),
-        converted: convertedCount,
-      });
-
-      const sorted = [...allEnquiries].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      const sortedTasks = [...followUps].sort(
-        (a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
-      );
-
-      setRecentEnquiries(sorted.slice(0, 4));
-      setPendingTasks(sortedTasks.slice(0, 3));
-    } catch {
-      setStats(null);
-      setRecentEnquiries([]);
-      setPendingTasks([]);
-    } finally {
-      setIsLoadingStats(false);
-    }
-  }, [accessToken, isEnrolmentRole, stages]);
-
   const loadEnrolmentAnalytics = useCallback(async () => {
     if (!accessToken || !isEnrolmentRole) return;
     setIsLoadingAnalytics(true);
@@ -507,11 +430,11 @@ export function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadStats();
+      todayWork.load();
       loadTeacherSummary();
       loadNudges();
       loadEnrolmentAnalytics();
-    }, [loadStats, loadTeacherSummary, loadNudges, loadEnrolmentAnalytics])
+    }, [todayWork.load, loadTeacherSummary, loadNudges, loadEnrolmentAnalytics])
   );
 
   if (!user) return null;
@@ -520,76 +443,68 @@ export function HomeScreen() {
     <>
     <Screen>
       {isEnrolmentRole ? (
-        <ScrollView
-          contentContainerStyle={[styles.container, { backgroundColor: colors.background, paddingBottom: tabBarClearance }]}
-          showsVerticalScrollIndicator={false}
-          onScroll={handleEnrolmentScroll}
-          scrollEventThrottle={16}
-          scrollEnabled={!isCalendarDragging}
-        >
-          <>
-            <View style={styles.enrolmentHeader}>
-              <View style={styles.heroTopRow}>
-                <View style={styles.profileBlock}>
-                  <View style={styles.profileTextBlock}>
-                    <Text style={[styles.eyebrow, { color: colors.textMuted }]}>{greeting()},</Text>
-                    <TypewriterText
-                      text={`${capitalizeFirst(user.fullName)}!`}
-                      style={[styles.heroTitle, { color: colors.primaryBrand }]}
-                      cursorColor={colors.primaryBrand}
-                    />
-                    <Text style={[styles.heroSubtitle, { color: colors.textMuted }]}> 
-                      Here&apos;s what&apos;s happening at your school today.
-                    </Text>
-                  </View>
+        <View style={styles.teacherWrap}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={[styles.teacherHomeScroll, { paddingBottom: tabBarClearance }]}
+            showsVerticalScrollIndicator={false}
+            onScroll={handleEnrolmentScroll}
+            scrollEventThrottle={16}
+            scrollEnabled={!isCalendarDragging}
+          >
+            {/* Same header as the teacher home: greeting + name on one line, icon pill, calendar. */}
+            <View style={styles.teacherFixedHeader}>
+              <View style={styles.teacherTopRow}>
+                <View style={styles.teacherGreetingBlock}>
+                  <Text style={[styles.teacherGreeting, { color: colors.textMuted }]}>
+                    {greeting()}, <Text style={[styles.teacherGreetingName, { color: colors.accent }]}>{typedTeacherName}</Text>
+                  </Text>
                 </View>
-                <View style={[styles.headerActions, { backgroundColor: colors.surface }, softCardShadow]}>
+                <View style={[styles.teacherTopActions, { backgroundColor: colors.surface }, softCardShadow]}>
                   <Pressable
                     onPress={() => navigation.navigate("Notifications")}
-                    style={({ pressed }) => [styles.headerBell, pressed && { opacity: pressedOpacity }]}
+                    style={({ pressed }) => [styles.teacherIconButton, { backgroundColor: colors.surface }, pressed && { opacity: pressedOpacity }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Open notifications"
+                    accessibilityLabel={followUpCount > 0 ? `Open notifications, ${followUpCount} late calls` : "Open notifications"}
                   >
-                    <Animated.View style={{ transform: [{ rotate: notificationBellRotation }] }}>
-                      <Ionicons name="notifications-outline" size={20} color={colors.accent} />
-                    </Animated.View>
+                    <Ionicons name="notifications" size={18} color={colors.accent} />
                     {followUpCount > 0 ? (
-                      <Animated.View
-                        style={[
-                          styles.headerBadge,
-                          { backgroundColor: colors.danger, borderColor: colors.surface, transform: [{ scale: notificationBadgeScale }] },
-                        ]}
-                      >
-                        <Text style={styles.headerBadgeText}>{followUpCount > 9 ? "9+" : followUpCount}</Text>
-                      </Animated.View>
+                      <View style={[styles.teacherNotificationDot, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
+                        <Text style={styles.teacherNotificationCount}>{followUpCount > 9 ? "9+" : followUpCount}</Text>
+                      </View>
                     ) : null}
+                  </Pressable>
+                  <Pressable
+                    onPress={() => navigation.navigate("NewEnquiryForm")}
+                    style={({ pressed }) => [styles.teacherIconButton, { backgroundColor: colors.surface }, pressed && { opacity: pressedOpacity }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="New enquiry"
+                  >
+                    <Ionicons name="person-add" size={18} color={colors.accent} />
                   </Pressable>
                   <Pressable
                     ref={profileAvatarRef}
                     collapsable={false}
+                    style={({ pressed }) => [
+                      styles.teacherAvatarRing,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                      showProfileProgress && styles.teacherAvatarRingProgress,
+                      pressed && { opacity: pressedOpacity },
+                    ]}
                     onPress={() => navigation.navigate("More")}
-                    style={({ pressed }) => [pressed && { opacity: pressedOpacity }]}
                     accessibilityRole="button"
-                    accessibilityLabel={showProfileProgress && profileCompletion ? `Open profile menu, profile ${profileCompletion.percent}% complete` : "Open profile menu"}
+                    accessibilityLabel={showProfileProgress && profileCompletion ? `Open more menu, profile ${profileCompletion.percent}% complete` : "Open more menu"}
                   >
                     {(() => {
                       const avatar = (
-                        <View style={[styles.headerAvatar, showProfileProgress && styles.headerAvatarInRing, { backgroundColor: colors.accentSoft }]}>
+                        <View style={[styles.teacherAvatarFrame, showProfileProgress && styles.teacherAvatarFrameInRing, { backgroundColor: colors.accentSoft }]}>
                           {teacherProfileImage ? (
-                            <Image
-                              source={teacherProfileImage}
-                              style={profileImageFillsFrame ? styles.headerAvatarPhoto : styles.headerAvatarIllustration}
-                              resizeMode={profileImageFillsFrame ? "cover" : "contain"}
-                            />
-                          ) : (
-                            <Ionicons name="person" size={18} color={colors.accent} />
-                          )}
+                            <Image source={teacherProfileImage} style={profileImageFillsFrame ? styles.teacherAvatarPhoto : styles.teacherAvatar} resizeMode={profileImageFillsFrame ? "cover" : "contain"} />
+                          ) : null}
                         </View>
                       );
-                      // While incomplete, the avatar shrinks inside a progress ring of the
-                      // same outer size (so the header doesn't grow); complete = plain avatar.
                       return showProfileProgress && profileCompletion ? (
-                        <ProfileProgressRing percent={profileCompletion.percent} size={38} color={colors.accent} trackColor={colors.border} revealed={profileRingRevealed} catchSignal={avatarCatchSignal}>
+                        <ProfileProgressRing percent={profileCompletion.percent} size={40} color={colors.accent} trackColor={colors.border} revealed={profileRingRevealed} catchSignal={avatarCatchSignal}>
                           {avatar}
                         </ProfileProgressRing>
                       ) : (
@@ -602,157 +517,178 @@ export function HomeScreen() {
               <TeacherCalendar onDragStateChange={setIsCalendarDragging} />
             </View>
 
-            <View style={styles.dashboardBody}>
-              <EnrolmentAnalyticsSection
-                trend={enrolmentTrend}
-                isLoading={isLoadingAnalytics}
-                colors={colors}
-                cardShadow={softCardShadow}
-              />
+            <AppreciationCard progress={todayWork.progress} remaining={todayRemaining} />
 
-              {isLoadingStats && !stats ? (
-                <ActivityIndicator color={colors.accent} style={{ marginVertical: 16 }} />
-              ) : (
-                <View style={styles.kpiGrid}>
-                  <KpiCard
-                    title="Fresh Enquiries"
-                    icon="people-outline"
-                    tone="#7359D9"
-                    graphic={decorativeAssets.teacherLessonCat}
-                    shadow={softCardShadow}
-                    stat={{ value: stats?.newEnquiries ?? 0, label: "New enquiries" }}
-                  />
-                  <KpiCard
-                    title="Follow up Queue"
-                    icon="person-add-outline"
-                    tone="#F2675B"
-                    graphic={decorativeAssets.teacherAssignment}
-                    shadow={softCardShadow}
-                    stat={{ value: stats?.followUps ?? 0, label: "Open tasks" }}
-                  />
-                  <KpiCard
-                    title="Visit progress"
-                    icon="calendar-outline"
-                    tone="#E5A72D"
-                    graphic={decorativeAssets.classBooks}
-                    shadow={softCardShadow}
-                    stat={{ value: stats?.visitsToday ?? 0, label: "Visits scheduled" }}
-                  />
-                  <KpiCard
-                    title="Conversions"
-                    icon="checkmark-done-outline"
-                    tone="#2FA678"
-                    graphic={decorativeAssets.checkCircle}
-                    shadow={softCardShadow}
-                    stat={{ value: stats?.converted ?? 0, label: "Converted" }}
-                  />
-                </View>
-              )}
-
-              <View style={styles.sectionRow}>
-                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Quick actions</Text>
+            <View style={styles.teacherSectionHeader}>
+              <View>
+                <Text style={[styles.teacherSectionTitle, { color: colors.textPrimary }]}>Your day</Text>
+                <Text style={[styles.teacherSectionHint, { color: colors.textMuted }]}>Tap a card to see just that list.</Text>
               </View>
+              <Pressable onPress={() => navigation.navigate("Enquiries")}>
+                <Text style={[styles.teacherSeeAll, { color: colors.accent }]}>See all</Text>
+              </Pressable>
+            </View>
 
-              <View style={styles.actionGrid}>
-                <ActionCard
-                  icon="add"
-                  label="New enquiry"
-                  hint="Add a lead"
-                  tone="#7C005A"
-                  colors={colors}
-                  pressedOpacity={pressedOpacity}
-                  onPress={() => navigation.navigate("NewEnquiryForm")}
+            <View style={styles.enrolmentSummaryGrid}>
+              <View style={styles.teacherSummaryRow}>
+                <EnrolmentSummaryCard
+                  {...ENROLMENT_SUMMARY.late}
+                  value={todayWork.counts.late}
+                  meta={todayWork.counts.late > 0 ? "Call these first" : "Nothing overdue"}
+                  selected={workFilter === "late"}
+                  onPress={() => toggleWorkFilter("late")}
                 />
-                <ActionCard
-                  icon="notifications-outline"
-                  label="Notifications"
-                  hint="View updates"
-                  tone="#5B3FD6"
-                  colors={colors}
-                  pressedOpacity={pressedOpacity}
-                  onPress={() => navigation.navigate("Notifications")}
-                />
-                <ActionCard
-                  icon="help-circle-outline"
-                  label="Help & support"
-                  hint="Get assistance"
-                  tone="#E5A72D"
-                  // image={decorativeAssets.followUpsCat}
-                  // revealAnim={catRevealAnim}
-                  // revealed={catRevealed}
-                  colors={colors}
-                  pressedOpacity={pressedOpacity}
-                  onPress={() => navigation.navigate("HelpSupport")}
+                <EnrolmentSummaryCard
+                  {...ENROLMENT_SUMMARY.today}
+                  value={todayWork.counts.today}
+                  meta={`${todayWork.progress?.callsToday ?? 0} logged today`}
+                  selected={workFilter === "today"}
+                  onPress={() => toggleWorkFilter("today")}
                 />
               </View>
-
-              <View style={styles.splitSection}>
-                <View style={styles.splitColumn}>
-                  <View style={styles.sectionRow}>
-                    <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent leads</Text>
-                    <Pressable
-                      onPress={() => navigation.navigate("Enquiries")}
-                      hitSlop={8}
-                      style={({ pressed }) => [styles.viewAll, pressed && { opacity: pressedOpacity }]}
-                    >
-                      <Text style={[styles.viewAllText, { color: colors.accent }]}>View all</Text>
-                      <Ionicons name="arrow-forward" size={14} color={colors.accent} />
-                    </Pressable>
-                  </View>
-
-                  <View style={[styles.panelCard, { backgroundColor: colors.surface }, softCardShadow]}>
-                    {recentEnquiries.length === 0 ? (
-                      <Text style={[styles.emptyText, { color: colors.textMuted }]}>No recent enquiries yet.</Text>
-                    ) : (
-                      recentEnquiries.map((enquiry, index) => (
-                        <RecentLeadRow
-                          key={enquiry.id}
-                          enquiry={enquiry}
-                          colors={colors}
-                          mode={mode}
-                          isLast={index === recentEnquiries.length - 1}
-                          onPress={() => navigation.navigate("EnquiryDetail", { enquiryId: enquiry.id })}
-                        />
-                      ))
-                    )}
-                  </View>
-                </View>
-
-                <View style={styles.splitColumn}>
-                  <View style={styles.sectionRow}>
-                    <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Next follow-ups</Text>
-                    <Pressable
-                      onPress={() => navigation.navigate("Tasks")}
-                      hitSlop={8}
-                      style={({ pressed }) => [styles.viewAll, pressed && { opacity: pressedOpacity }]}
-                    >
-                      <Text style={[styles.viewAllText, { color: colors.accent }]}>View all</Text>
-                      <Ionicons name="arrow-forward" size={14} color={colors.accent} />
-                    </Pressable>
-                  </View>
-
-                  <View style={[styles.panelCard, { backgroundColor: colors.surface }, softCardShadow]}>
-                    {pendingTasks.length === 0 ? (
-                      <Text style={[styles.emptyText, { color: colors.textMuted }]}>No pending tasks right now.</Text>
-                    ) : (
-                      pendingTasks.map((task, index) => (
-                        <TaskPreviewRow
-                          key={task.id}
-                          task={task}
-                          colors={colors}
-                          isLast={index === pendingTasks.length - 1}
-                          onPress={() => navigation.navigate("Tasks")}
-                        />
-                      ))
-                    )}
-                  </View>
-                </View>
+              <View style={styles.teacherSummaryRow}>
+                <EnrolmentSummaryCard
+                  {...ENROLMENT_SUMMARY.visits}
+                  value={todayWork.counts.visits}
+                  meta={`${todayWork.progress?.visitsDoneToday ?? 0} already came`}
+                  selected={workFilter === "visits"}
+                  onPress={() => toggleWorkFilter("visits")}
+                />
+                <EnrolmentSummaryCard
+                  {...ENROLMENT_SUMMARY.joined}
+                  value={todayWork.progress?.joinedLast30Days ?? 0}
+                  meta={`${todayWork.progress?.newToday ?? 0} new enquiries today`}
+                  onPress={() => navigation.navigate("Enquiries")}
+                />
               </View>
             </View>
 
+            <View style={styles.teacherSectionHeader}>
+              <View>
+                <Text style={[styles.teacherSectionTitle, { color: colors.textPrimary }]}>Today&apos;s work</Text>
+                <Text style={[styles.teacherSectionHint, { color: colors.textMuted }]}>Calls and visits due today.</Text>
+              </View>
+              {workFilter ? (
+                <Pressable onPress={() => setWorkFilter(null)} accessibilityRole="button">
+                  <Text style={[styles.teacherSeeAll, { color: colors.accent }]}>Show all</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            {todayWork.canSeeAll ? (
+              <SegmentedControl
+                options={[
+                  { key: "mine", label: "My leads" },
+                  { key: "all", label: "Everyone" },
+                ]}
+                activeKey={todayWork.scope}
+                onChange={(key) => todayWork.setScope(key as "mine" | "all")}
+              />
+            ) : null}
+
+            {todayWork.isLoading && !todayWork.list ? (
+              <ActivityIndicator color={colors.accent} style={{ marginVertical: 16 }} />
+            ) : todayWork.error ? (
+              <View style={[styles.workEmpty, { backgroundColor: colors.surface }, softCardShadow]}>
+                <Text style={[styles.workEmptyText, { color: colors.danger }]}>{todayWork.error}</Text>
+                <Pressable onPress={todayWork.load} style={({ pressed }) => [styles.workEmptyButton, { borderColor: colors.accent }, pressed && { opacity: pressedOpacity }]}>
+                  <Text style={[styles.viewAllText, { color: colors.accent }]}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : todayRemaining === 0 ? (
+              <View style={[styles.workEmpty, { backgroundColor: colors.surface }, softCardShadow]}>
+                <Image source={decorativeAssets.badgeRibbon} style={styles.workEmptyGraphic} resizeMode="contain" />
+                <Text style={[styles.workEmptyTitle, { color: colors.textPrimary }]}>Nothing due right now</Text>
+                <Text style={[styles.workEmptyText, { color: colors.textMuted }]}>
+                  Calls and visits you plan will show up here on their day.
+                </Text>
+                <Pressable
+                  onPress={() => navigation.navigate("NewEnquiryForm")}
+                  style={({ pressed }) => [styles.workEmptyButton, { borderColor: colors.accent }, pressed && { opacity: pressedOpacity }]}
+                >
+                  <Text style={[styles.viewAllText, { color: colors.accent }]}>Add an enquiry</Text>
+                </Pressable>
+              </View>
+            ) : todayWork.list ? (
+              (["visits", "late", "today"] as const).map((key) => {
+                const leads = todayWork.list![key];
+                if (leads.length === 0 || (workFilter && workFilter !== key)) return null;
+                return (
+                  <View key={key}>
+                    <View style={styles.workSectionHead}>
+                      <View style={[styles.workSectionDot, { backgroundColor: WORK_SECTION_TONE[key] }]} />
+                      <Text style={[styles.workSectionTitle, { color: key === "late" ? colors.danger : colors.textSecondary }]}>
+                        {WORK_SECTION_TITLE[key]}
+                      </Text>
+                      <Text style={[styles.workSectionCount, { color: colors.textMuted }]}>{leads.length}</Text>
+                    </View>
+                    {leads.map((lead) => (
+                      <LeadRow
+                        key={lead.id}
+                        lead={lead}
+                        stageLabel={stages.find((st) => st.key === lead.status)?.label}
+                        showOwner={todayWork.scope === "all"}
+                        onPress={() => navigation.navigate("EnquiryDetail", { enquiryId: lead.id })}
+                        action={
+                          key === "visits"
+                            ? { label: "Came?", onPress: () => setVisitLead(lead) }
+                            : { label: "Log call", onPress: () => setCallLead(lead) }
+                        }
+                      />
+                    ))}
+                  </View>
+                );
+              })
+            ) : null}
+
+
+            <View style={styles.teacherSectionHeader}>
+              <View>
+                <Text style={[styles.teacherSectionTitle, { color: colors.textPrimary }]}>Quick actions</Text>
+                <Text style={[styles.teacherSectionHint, { color: colors.textMuted }]}>Jump straight to what you need.</Text>
+              </View>
+            </View>
+
+            <View style={styles.actionGrid}>
+              <ActionCard
+                icon="add"
+                label="New enquiry"
+                hint="Add a family"
+                tone="#7C005A"
+                colors={colors}
+                pressedOpacity={pressedOpacity}
+                onPress={() => navigation.navigate("NewEnquiryForm")}
+              />
+              <ActionCard
+                icon="people-outline"
+                label="All leads"
+                hint="Search & filter"
+                tone="#5B3FD6"
+                colors={colors}
+                pressedOpacity={pressedOpacity}
+                onPress={() => navigation.navigate("Enquiries")}
+              />
+              <ActionCard
+                icon="grid-outline"
+                label="Board"
+                hint="By stage"
+                tone="#E5A72D"
+                colors={colors}
+                pressedOpacity={pressedOpacity}
+                onPress={() => navigation.navigate("Pipeline")}
+              />
+            </View>
+
+            <EnrolmentAnalyticsSection
+              trend={enrolmentTrend}
+              isLoading={isLoadingAnalytics}
+              colors={colors}
+              cardShadow={softCardShadow}
+            />
+
             <MadeWithLoveFooter />
-          </>
-        </ScrollView>
+          </ScrollView>
+        </View>
       ) : isTeacher ? (
         <View style={styles.teacherWrap}>
           <ScrollView
@@ -1104,6 +1040,24 @@ export function HomeScreen() {
         <Text style={[styles.emptyText, { color: colors.textMuted }]}>No dashboard is configured for this role yet.</Text>
       )}
     </Screen>
+    {isEnrolmentRole ? (
+      <>
+        <LogCallSheet
+          visible={!!callLead}
+          onClose={() => setCallLead(null)}
+          onSaved={todayWork.load}
+          enquiryId={callLead?.id ?? null}
+          childName={callLead ? capitalizeFirst(callLead.studentName || callLead.contactName) : ""}
+        />
+        <VisitResultSheet
+          visible={!!visitLead}
+          onClose={() => setVisitLead(null)}
+          onSaved={todayWork.load}
+          enquiryId={visitLead?.id ?? null}
+          childName={visitLead ? capitalizeFirst(visitLead.studentName || visitLead.contactName) : ""}
+        />
+      </>
+    ) : null}
     {/* Invisible marker at this screen's top-left - gives the popup's Skip
         animation a zero point in the app's coordinate space to measure the
         avatar and the AI button against (see CompleteProfileModal's hostOriginRef). */}
@@ -1134,35 +1088,63 @@ export function HomeScreen() {
   );
 }
 
-function KpiCard({
+/** Same card as the teacher home's workspace cards, tinted per metric. */
+function EnrolmentSummaryCard({
+  kicker,
   title,
   icon,
-  tone,
+  accent,
   graphic,
-  shadow,
-  stat,
+  value,
+  meta,
+  selected,
+  onPress,
 }: {
+  kicker: string;
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
-  tone: string;
-  graphic?: ImageSourcePropType;
-  shadow: ReturnType<typeof useTheme>["cardShadow"];
-  stat: { value: number; label: string };
+  accent: string;
+  graphic: ImageSourcePropType;
+  value: number;
+  meta: string;
+  selected?: boolean;
+  onPress: () => void;
 }) {
+  const { colors, mode, cardShadow, pressedOpacity } = useTheme();
   return (
-    <View style={[styles.kpiCard, { backgroundColor: tone }, shadow]}>
-      {graphic ? <Image source={graphic} style={styles.kpiGraphic} resizeMode="contain" /> : null}
-      <View style={styles.kpiTopRow}>
-        <View style={styles.kpiIconWrap}>
-          <Ionicons name={icon} size={12} color="#FFFFFF" />
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      accessibilityLabel={`${title}: ${value}. ${meta}`}
+      style={({ pressed }) => [
+        styles.teacherSummaryCard,
+        { backgroundColor: selected ? accent + "14" : colors.surface, borderColor: selected ? accent : accent + "47" },
+        cardShadow,
+        pressed && { opacity: pressedOpacity },
+      ]}
+    >
+      <View style={styles.teacherSummaryHeader}>
+        <View style={[styles.teacherSummaryIcon, { backgroundColor: accent + (mode === "dark" ? "29" : "14") }]}>
+          <Ionicons name={icon} size={15} color={accent} />
         </View>
-        <Text style={styles.kpiTitle} numberOfLines={1}>{title}</Text>
+        <Text style={[styles.teacherSummaryKicker, { color: accent }]} numberOfLines={1}>
+          {kicker}
+        </Text>
+        <Ionicons name="chevron-forward" size={13} color={colors.textMuted} style={styles.teacherSummaryChevron} />
       </View>
-      <View style={styles.kpiStatList}>
-        <Text style={styles.kpiStatValue}>{String(stat.value).padStart(2, "0")}</Text>
-        <Text style={styles.kpiStatLabel}>{stat.label}</Text>
+      <View style={styles.teacherSummaryBody}>
+        <Text style={[styles.teacherSummaryValue, { color: colors.textPrimary }]}>{value}</Text>
+        <Text style={[styles.teacherSummaryTitle, { color: colors.textSecondary }]}>{title}</Text>
       </View>
-    </View>
+      <View style={styles.teacherSummaryStatusRow}>
+        <View style={[styles.teacherSummaryStatusDot, { backgroundColor: accent }]} />
+        <Text style={[styles.teacherSummaryMetaLabel, { color: colors.textMuted }]} numberOfLines={1}>
+          {meta}
+        </Text>
+      </View>
+      <Image source={graphic} style={[styles.teacherSummaryGraphic, { opacity: mode === "dark" ? 0.12 : 0.08 }]} resizeMode="contain" />
+    </Pressable>
   );
 }
 
@@ -1297,95 +1279,6 @@ function ActionCard({
       {card}
       {/* {isShowing && catImageShowing} */}
     </View>
-  );
-}
-
-function RecentLeadRow({
-  enquiry,
-  colors,
-  mode,
-  isLast,
-  onPress,
-}: {
-  enquiry: Enquiry;
-  colors: ReturnType<typeof useTheme>["colors"];
-  mode: "light" | "dark";
-  isLast: boolean;
-  onPress: () => void;
-}) {
-  const avatarSource = getAvatarSource(enquiry.id);
-  const statusColor = getStatusColor(enquiry.status, mode);
-  const meta = [enquiry.gradeInterest, formatSource(enquiry.source)].filter(Boolean).join(" • ");
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        styles.listRow,
-        !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
-      ]}
-    >
-      <View style={[styles.rowAvatarWrap, { backgroundColor: colors.surfaceRaised, borderColor: colors.accent }]}>
-        <Image source={avatarSource} style={styles.rowAvatar} resizeMode="contain" />
-      </View>
-      <View style={styles.rowMain}>
-        <Text style={[styles.rowTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-          {enquiry.contactName}
-        </Text>
-        <Text style={[styles.rowMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {meta || formatRelativeTime(enquiry.createdAt)}
-        </Text>
-      </View>
-      <View style={[styles.rowBadge, { backgroundColor: statusColor.bg }]}>
-        <Text style={[styles.rowBadgeText, { color: statusColor.text }]} numberOfLines={1}>
-          {capitalizeFirst(enquiry.status.replace(/_/g, " "))}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-    </Pressable>
-  );
-}
-
-function TaskPreviewRow({
-  task,
-  colors,
-  isLast,
-  onPress,
-}: {
-  task: FollowUpTask;
-  colors: ReturnType<typeof useTheme>["colors"];
-  isLast: boolean;
-  onPress: () => void;
-}) {
-  const time = new Date(task.dueAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const subtitle = task.channel === "email" ? "Email" : task.channel === "sms" ? "SMS follow-up" : "Call";
-  const actionIcon = task.channel === "email" ? "mail-outline" : "call-outline";
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        styles.listRow,
-        !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
-      ]}
-    >
-      <View style={[styles.taskClock, { backgroundColor: colors.accentSoft }]}>
-        <Ionicons name="time-outline" size={16} color={colors.accent} />
-      </View>
-      <Text style={[styles.taskTime, { color: colors.textPrimary }]}>{time}</Text>
-      <View style={styles.rowMain}>
-        <Text style={[styles.rowTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-          {task.enquiry?.contactName ?? "Lead follow-up"}
-        </Text>
-        <Text style={[styles.rowMeta, { color: colors.textMuted }]} numberOfLines={1}>
-          {subtitle}
-        </Text>
-      </View>
-      <View style={[styles.taskAction, { backgroundColor: colors.accentSoft }]}>
-        <Ionicons name={actionIcon} size={15} color={colors.accent} />
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-    </Pressable>
   );
 }
 
@@ -1717,6 +1610,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
   },
+  enrolmentSummaryGrid: { gap: 12 },
+  kpiCardSelected: { borderWidth: 3, borderColor: "#FFFFFF" },
+  workFilterChip: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginTop: -6 },
+  workFilterText: { fontSize: 12, fontWeight: "800" },
+  workSectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  workSectionDot: { width: 8, height: 8, borderRadius: 4 },
+  workSectionTitle: { fontSize: 13, fontWeight: "800", flex: 1 },
+  workSectionCount: { fontSize: 12, fontWeight: "800" },
+  workEmpty: { borderRadius: 22, paddingVertical: 22, paddingHorizontal: 20, alignItems: "center", gap: 6 },
+  workEmptyGraphic: { width: 64, height: 64, marginBottom: 4 },
+  workEmptyTitle: { fontSize: 16, fontWeight: "800" },
+  workEmptyText: { fontSize: 13, lineHeight: 19, textAlign: "center" },
+  workEmptyButton: { marginTop: 8, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8 },
   dashboardBody: {
     marginTop: 22,
     gap: 16,

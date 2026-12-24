@@ -97,7 +97,7 @@ export interface CurrentUser {
   accountType?: string | null;
 }
 
-export type EnquiryStatus = "new" | "contacted" | "visit_scheduled" | "visit_done" | "application" | "admitted" | "enrolled" | "lost";
+export type EnquiryStatus = "new" | "contacted" | "visit_scheduled" | "application" | "admitted" | "enrolled" | "lost";
 export type EnquirySource = "phone" | "walk_in" | "website" | "referral" | "event" | "social";
 
 export interface FunnelResponse {

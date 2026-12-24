@@ -193,7 +193,8 @@ export function PipelineBoardScreen({ navigation }: Props) {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await api.listEnquiries(accessToken);
+      // The API caps a page at 100 - enough for one board view.
+      const res = await api.listEnquiries(accessToken, { pageSize: "100" });
       setEnquiries(res.data ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load pipeline");

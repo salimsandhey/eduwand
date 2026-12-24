@@ -123,7 +123,7 @@ export function AppNavigator() {
         <Stack.Screen
           name="AdmissionConfirmation"
           component={AdmissionConfirmationScreen}
-          options={{ title: "Confirm Admission" }}
+          options={({ route }) => ({ title: route.params.mode === "join" ? "Confirm joining" : "Application form" })}
         />
         <Stack.Screen name="BulkUpload" component={BulkUploadScreen} options={{ title: "Bulk Upload" }} />
         <Stack.Screen name="CreateAssignment" component={CreateAssignmentScreen} options={{ title: "New Assignment" }} />

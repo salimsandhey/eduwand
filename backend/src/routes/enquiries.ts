@@ -11,6 +11,47 @@ const VALID_SOURCES = ["phone", "walk_in", "website", "referral", "event", "soci
 const VALID_NOTE_TYPES = ["lead_note", "admission_note", "system_note"];
 const VALID_GUARDIAN_RELATIONS = ["mother", "father", "guardian", "other"];
 const ADMISSION_UNLOCKED_STATUSES = new Set(["application", "admitted", "enrolled"]);
+// A closed lead never shows up on Today and needs no next follow-up date.
+const CLOSED_STATUSES = ["lost", "enrolled"];
+const CALL_OUTCOMES = ["no_answer", "call_back", "interested", "visit_booked", "not_joining"];
+const INTEREST_LEVELS = ["hot", "warm", "cold"];
+// Roles a lead can be assigned to.
+const ASSIGNABLE_ROLES = ["front_desk", "counsellor", "admin", "principal"];
+const MAX_SIBLINGS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Accepts a full ISO timestamp (the app sends local date+time as ISO). Returns
+// undefined for "not sent", null for "explicitly cleared", "invalid" otherwise.
+function parseDateTime(raw: unknown): Date | null | undefined | "invalid" {
+  if (raw === undefined) return undefined;
+  if (raw === null || raw === "") return null;
+  if (typeof raw !== "string") return "invalid";
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? "invalid" : parsed;
+}
+
+async function isAssignableStaff(schoolId: string, userId: string): Promise<boolean> {
+  const user = await prisma.appUser.findFirst({
+    where: { id: userId, schoolId, status: "active", role: { in: ASSIGNABLE_ROLES } },
+    select: { id: true },
+  });
+  return !!user;
+}
+
+async function stageOrderMap(schoolId: string): Promise<Map<string, number>> {
+  const stages = await prisma.pipelineStage.findMany({ where: { schoolId }, select: { key: true, order: true } });
+  return new Map(stages.map((s) => [s.key, s.order]));
+}
+
+// Moves forward only: returns `target` when it is later than `current` in this
+// school's pipeline, otherwise keeps `current`.
+function forwardTo(orders: Map<string, number>, current: string, target: string): string {
+  const currentOrder = orders.get(current);
+  const targetOrder = orders.get(target);
+  if (targetOrder === undefined) return current;
+  if (currentOrder === undefined || targetOrder > currentOrder) return target;
+  return current;
+}
 
 async function validStatusKeys(schoolId: string): Promise<Set<string>> {
   const stages = await prisma.pipelineStage.findMany({ where: { schoolId }, select: { key: true } });
@@ -140,6 +181,32 @@ interface CreateEnquiryBody {
   formResponses?: Record<string, unknown>;
   academicYearId?: string;
   familyId?: string;
+  referredBy?: string;
+  nextFollowUpAt?: string;
+  // More children from the same family, created as their own leads and linked.
+  siblings?: { studentName: string; gradeInterest: string }[];
+}
+
+interface CallLogBody {
+  outcome: string;
+  note?: string;
+  nextFollowUpAt?: string;
+  visitAt?: string;
+  lostReason?: string;
+  interestLevel?: string;
+}
+
+interface VisitResultBody {
+  attended: boolean;
+  interestLevel?: string;
+  note?: string;
+  nextFollowUpAt?: string;
+}
+
+interface TodayQuery {
+  dayStart?: string;
+  dayEnd?: string;
+  scope?: string;
 }
 
 interface UpdateEnquiryBody {
@@ -158,6 +225,10 @@ interface UpdateEnquiryBody {
   guardianRelationOther?: string;
   formResponses?: Record<string, unknown>;
   feePlanId?: string | null;
+  referredBy?: string;
+  nextFollowUpAt?: string | null;
+  visitAt?: string | null;
+  interestLevel?: string | null;
 }
 
 interface CreateNoteBody {
@@ -188,6 +259,7 @@ interface ListQuery {
   source?: string;
   ownerUserId?: string;
   academicYearId?: string;
+  q?: string;
   page?: string;
   pageSize?: string;
 }
@@ -248,6 +320,150 @@ async function resolveAcademicYearId(schoolId: string, requestedId?: string): Pr
 }
 
 export async function enquiryRoutes(app: FastifyInstance) {
+  // The counsellor's day: calls that are late, calls due today, visits today.
+  // dayStart/dayEnd come from the phone so "today" is the user's own day.
+  app.get<{ Querystring: TodayQuery }>(
+    "/enquiries/today",
+    { onRequest: scoped(app) },
+    async (request, reply) => {
+      const dayStart = parseDateTime(request.query.dayStart);
+      const dayEnd = parseDateTime(request.query.dayEnd);
+      if (!(dayStart instanceof Date) || !(dayEnd instanceof Date) || dayEnd <= dayStart) {
+        return reply.code(400).send({
+          data: null,
+          error: { code: "validation_error", message: "dayStart and dayEnd must be valid times, dayStart first" },
+        });
+      }
+
+      const restricted = await isOwnershipRestricted(request.user);
+      const scopeAll = !restricted && request.query.scope === "all";
+      // "Mine" for front desk/admin also includes unassigned leads (e.g. from
+      // the website), so nobody's lead falls through the cracks.
+      const ownerFilter: Prisma.EnquiryWhereInput = restricted
+        ? { ownerUserId: request.user.sub }
+        : scopeAll
+          ? {}
+          : { OR: [{ ownerUserId: request.user.sub }, { ownerUserId: null }] };
+
+      const base: Prisma.EnquiryWhereInput = {
+        schoolId: request.schoolId,
+        duplicateOfEnquiryId: null,
+        erasedAt: null,
+        status: { notIn: CLOSED_STATUSES },
+        ...ownerFilter,
+      };
+      const select = {
+        id: true,
+        avatarKey: true,
+        studentName: true,
+        contactName: true,
+        contactPhone: true,
+        gradeInterest: true,
+        status: true,
+        source: true,
+        nextFollowUpAt: true,
+        visitAt: true,
+        visitedAt: true,
+        interestLevel: true,
+        lastContactedAt: true,
+        ownerUserId: true,
+        owner: { select: { fullName: true } },
+        callLogs: { orderBy: { createdAt: "desc" as const }, take: 1, select: { outcome: true, createdAt: true } },
+      };
+
+      const [visits, late, today] = await Promise.all([
+        prisma.enquiry.findMany({
+          where: { ...base, visitAt: { gte: dayStart, lt: dayEnd }, visitedAt: null },
+          orderBy: { visitAt: "asc" },
+          take: 100,
+          select,
+        }),
+        prisma.enquiry.findMany({
+          where: { ...base, nextFollowUpAt: { lt: dayStart } },
+          orderBy: { nextFollowUpAt: "asc" },
+          take: 100,
+          select,
+        }),
+        prisma.enquiry.findMany({
+          where: { ...base, nextFollowUpAt: { gte: dayStart, lt: dayEnd } },
+          orderBy: { nextFollowUpAt: "asc" },
+          take: 100,
+          select,
+        }),
+      ]);
+
+      // A visit today already shows under Visits - don't list it twice as a call.
+      const visitIds = new Set(visits.map((v) => v.id));
+      const lateCalls = late.filter((e) => !visitIds.has(e.id));
+      const todayCalls = today.filter((e) => !visitIds.has(e.id));
+
+      // Progress for the "well done" card: what this person got done.
+      const scopeWhere: Prisma.EnquiryWhereInput = { schoolId: request.schoolId, duplicateOfEnquiryId: null, ...ownerFilter };
+      const streakFrom = new Date(dayStart.getTime() - 30 * DAY_MS);
+      const [callsToday, visitsDoneToday, newToday, joinedLast30Days, recentCalls] = await Promise.all([
+        prisma.enquiryCallLog.count({ where: { userId: request.user.sub, createdAt: { gte: dayStart, lt: dayEnd } } }),
+        prisma.enquiry.count({ where: { ...scopeWhere, visitedAt: { gte: dayStart, lt: dayEnd } } }),
+        prisma.enquiry.count({ where: { ...scopeWhere, createdAt: { gte: dayStart, lt: dayEnd } } }),
+        prisma.enquiry.count({ where: { ...scopeWhere, status: "enrolled", admissionCompletedAt: { gte: new Date(Date.now() - 30 * DAY_MS) } } }),
+        prisma.enquiryCallLog.findMany({ where: { userId: request.user.sub, createdAt: { gte: streakFrom, lt: dayEnd } }, select: { createdAt: true } }),
+      ]);
+      // Streak = days in a row (ending today, or yesterday if nothing yet today) with at least one call.
+      const callDays = new Set(recentCalls.map((c) => Math.floor((c.createdAt.getTime() - dayStart.getTime()) / DAY_MS)));
+      let streakDays = 0;
+      for (let day = callDays.has(0) ? 0 : -1; callDays.has(day); day--) streakDays++;
+
+      return {
+        data: { late: lateCalls, today: todayCalls, visits },
+        meta: {
+          counts: { late: lateCalls.length, today: todayCalls.length, visits: visits.length },
+          progress: { callsToday, visitsDoneToday, newToday, joinedLast30Days, streakDays },
+          scope: scopeAll ? "all" : "mine",
+        },
+      };
+    }
+  );
+
+  // Live duplicate check while the phone number is typed on the new-enquiry form.
+  app.get<{ Querystring: { phone?: string } }>(
+    "/enquiries/lookup",
+    { onRequest: scoped(app) },
+    async (request, reply) => {
+      const v = new Validator();
+      const phone = v.phone("phone", request.query.phone, true, "Phone number");
+      if (v.hasErrors || !phone) return v.reject(reply);
+      const matches = await prisma.enquiry.findMany({
+        where: { schoolId: request.schoolId, contactPhone: phone, duplicateOfEnquiryId: null, erasedAt: null },
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        select: {
+          id: true,
+          studentName: true,
+          contactName: true,
+          gradeInterest: true,
+          status: true,
+          familyId: true,
+          ownerUserId: true,
+          createdAt: true,
+        },
+      });
+      const restricted = await isOwnershipRestricted(request.user);
+      return {
+        data: matches.map((m) => ({ ...m, canOpen: !restricted || m.ownerUserId === request.user.sub })),
+        meta: {},
+      };
+    }
+  );
+
+  // Staff a lead can be assigned to - for the "Assigned to" picker.
+  app.get("/enquiries/assignees", { onRequest: scoped(app) }, async (request) => {
+    const users = await prisma.appUser.findMany({
+      where: { schoolId: request.schoolId, status: "active", role: { in: ASSIGNABLE_ROLES } },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true, role: true },
+    });
+    return { data: users, meta: {} };
+  });
+
   app.get<{ Querystring: ListQuery }>(
     "/enquiries",
     { onRequest: scoped(app) },
@@ -281,33 +497,49 @@ export async function enquiryRoutes(app: FastifyInstance) {
         }
       }
 
-      const where = {
+      const search = request.query.q?.trim().slice(0, 80);
+      const searchDigits = search?.replace(/\D/g, "") ?? "";
+      const baseWhere: Prisma.EnquiryWhereInput = {
         schoolId: request.schoolId,
         duplicateOfEnquiryId: null,
-        ...(status ? { status } : {}),
         ...(source ? { source } : {}),
         ...(ownerUserId ? { ownerUserId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
+        ...(search
+          ? {
+              OR: [
+                { contactName: { contains: search, mode: "insensitive" as const } },
+                { studentName: { contains: search, mode: "insensitive" as const } },
+                ...(searchDigits.length >= 3 ? [{ contactPhone: { contains: searchDigits } }] : []),
+              ],
+            }
+          : {}),
       };
 
       if (await isOwnershipRestricted(request.user)) {
         // Own leads only - overrides any ownerUserId the caller tried to pass.
-        where.ownerUserId = request.user.sub;
+        baseWhere.ownerUserId = request.user.sub;
       }
+      const where: Prisma.EnquiryWhereInput = { ...baseWhere, ...(status ? { status } : {}) };
 
-      const [items, totalCount] = await Promise.all([
+      const [items, totalCount, grouped] = await Promise.all([
         prisma.enquiry.findMany({
           where,
           orderBy: { createdAt: "desc" },
           skip: (page - 1) * pageSize,
           take: pageSize,
+          include: { owner: { select: { id: true, fullName: true } } },
         }),
         prisma.enquiry.count({ where }),
+        // Counts per stage for the filter chips, ignoring the stage filter itself.
+        prisma.enquiry.groupBy({ by: ["status"], where: baseWhere, _count: { _all: true } }),
       ]);
+      const stageCounts: Record<string, number> = {};
+      for (const row of grouped) stageCounts[row.status] = row._count._all;
 
       return {
         data: items,
-        meta: { page, pageSize, totalCount },
+        meta: { page, pageSize, totalCount, stageCounts },
       };
     }
   );
@@ -322,12 +554,31 @@ export async function enquiryRoutes(app: FastifyInstance) {
       const contactName = v.personName("contactName", body.contactName, "Contact name");
       const contactPhone = v.phone("contactPhone", body.contactPhone, true, "Contact phone number");
       const contactEmail = v.email("contactEmail", body.contactEmail, false, "Contact email");
-      const studentName = v.personName("studentName", body.studentName, "Student name", false);
+      const studentName = v.personName("studentName", body.studentName, "Child's name", true);
       const studentDateOfBirth = v.dateOfBirth("studentDateOfBirth", body.studentDateOfBirth, "Date of birth", 0, false);
-      const gradeInterest = v.label("gradeInterest", body.gradeInterest, "Grade of interest", true, 60);
-      if (!body.source) v.fail("source", "Source is required");
+      const gradeInterest = v.label("gradeInterest", body.gradeInterest, "Class", true, 60);
+      const referredBy = body.source === "referral" ? v.label("referredBy", body.referredBy, "Referred by", false, 80) : undefined;
+      if (!body.source) v.fail("source", "Choose how they reached you");
       else if (!VALID_SOURCES.includes(body.source)) v.fail("source", `Source must be one of ${VALID_SOURCES.join(", ")}`);
-      if (v.hasErrors || !contactName || !contactPhone) return v.reject(reply);
+      const nextFollowUpParsed = parseDateTime(body.nextFollowUpAt);
+      if (nextFollowUpParsed === "invalid") v.fail("nextFollowUpAt", "Next call date is not valid");
+      const siblingsInput = Array.isArray(body.siblings) ? body.siblings : [];
+      if (siblingsInput.length > MAX_SIBLINGS) v.fail("siblings", `Add at most ${MAX_SIBLINGS} more children at once`);
+      const siblings: { studentName: string; gradeInterest: string }[] = [];
+      siblingsInput.slice(0, MAX_SIBLINGS).forEach((sibling, index) => {
+        const name = v.personName(`siblings.${index}.studentName`, sibling?.studentName, "Child's name", true);
+        const grade = v.label(`siblings.${index}.gradeInterest`, sibling?.gradeInterest, "Class", true, 60);
+        if (name && grade) siblings.push({ studentName: name, gradeInterest: grade });
+      });
+      if (v.hasErrors || !contactName || !contactPhone || !studentName) return v.reject(reply);
+
+      const ownerUserId = body.ownerUserId ?? request.user.sub;
+      if (body.ownerUserId && !(await isAssignableStaff(request.schoolId, body.ownerUserId))) {
+        return reply.code(400).send({
+          data: null,
+          error: { code: "validation_error", message: "Choose someone from your admissions team" },
+        });
+      }
 
       const academicYearId = await resolveAcademicYearId(request.schoolId, body.academicYearId);
       if (!academicYearId) {
@@ -374,39 +625,65 @@ export async function enquiryRoutes(app: FastifyInstance) {
         }
       }
 
-      const enquiry = await prisma.enquiry.create({
-        data: {
-          schoolId: request.schoolId,
-          academicYearId,
-          familyId: body.familyId,
-          contactName,
-          contactPhone,
-          contactEmail,
-          source: body.source,
-          gradeInterest,
-          ownerUserId: body.ownerUserId ?? request.user.sub,
-          consentCaptured: body.consentCaptured ?? false,
-          studentName,
-          studentDateOfBirth,
-          guardianRelation: body.guardianRelation,
-          guardianRelationOther: body.guardianRelation === "other" ? body.guardianRelationOther?.trim() || null : null,
-          formResponses: body.formResponses as Prisma.InputJsonValue | undefined,
-          status: "new",
-        },
+      const nextFollowUpAt = nextFollowUpParsed instanceof Date ? nextFollowUpParsed : new Date();
+      const shared = {
+        schoolId: request.schoolId,
+        academicYearId,
+        contactName,
+        contactPhone,
+        contactEmail,
+        source: body.source,
+        referredBy: referredBy ?? null,
+        ownerUserId,
+        consentCaptured: body.consentCaptured ?? false,
+        guardianRelation: body.guardianRelation,
+        guardianRelationOther: body.guardianRelation === "other" ? body.guardianRelationOther?.trim() || null : null,
+        nextFollowUpAt,
+        status: "new",
+      };
+
+      const { enquiry, siblingIds } = await prisma.$transaction(async (tx) => {
+        // Several children in one go are one family.
+        let familyId = body.familyId ?? null;
+        if (!familyId && siblings.length > 0) {
+          const family = await tx.family.create({
+            data: { schoolId: request.schoolId, primaryContactName: contactName, primaryContactPhone: contactPhone },
+          });
+          familyId = family.id;
+        }
+
+        const main = await tx.enquiry.create({
+          data: {
+            ...shared,
+            familyId,
+            gradeInterest,
+            studentName,
+            studentDateOfBirth,
+            formResponses: body.formResponses as Prisma.InputJsonValue | undefined,
+          },
+        });
+        await tx.enquiryStageHistory.create({
+          data: { enquiryId: main.id, fromStatus: null, toStatus: "new", changedByUserId: request.user.sub },
+        });
+
+        const ids: string[] = [];
+        for (const sibling of siblings) {
+          const created = await tx.enquiry.create({
+            data: { ...shared, familyId, gradeInterest: sibling.gradeInterest, studentName: sibling.studentName },
+          });
+          await tx.enquiryStageHistory.create({
+            data: { enquiryId: created.id, fromStatus: null, toStatus: "new", changedByUserId: request.user.sub },
+          });
+          ids.push(created.id);
+        }
+        return { enquiry: main, siblingIds: ids };
       });
 
-      await prisma.enquiryStageHistory.create({
-        data: {
-          enquiryId: enquiry.id,
-          fromStatus: null,
-          toStatus: "new",
-          changedByUserId: request.user.sub,
-        },
-      });
+      const possibleDuplicates = (await findPossibleDuplicates(request.schoolId, enquiry.contactPhone, enquiry.id)).filter(
+        (d) => !siblingIds.includes(d.id)
+      );
 
-      const possibleDuplicates = await findPossibleDuplicates(request.schoolId, enquiry.contactPhone, enquiry.id);
-
-      return reply.code(201).send({ data: enquiry, meta: { possibleDuplicates } });
+      return reply.code(201).send({ data: enquiry, meta: { possibleDuplicates, siblingIds } });
     }
   );
 
@@ -472,6 +749,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
             gradeInterest: rowGrade,
             ownerUserId: row.ownerUserId ?? request.user.sub,
             consentCaptured: row.consentCaptured ?? false,
+            nextFollowUpAt: new Date(),
             status: "new",
           },
         });
@@ -495,7 +773,10 @@ export async function enquiryRoutes(app: FastifyInstance) {
           stageHistory: { orderBy: { changedAt: "asc" }, include: { changedBy: { select: { fullName: true } } } },
           notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { fullName: true } } } },
           followUpTasks: { orderBy: { createdAt: "asc" }, include: { assignedTo: { select: { fullName: true } } } },
+          callLogs: { orderBy: { createdAt: "desc" }, include: { user: { select: { fullName: true } } } },
           studentStub: { select: { id: true } },
+          owner: { select: { id: true, fullName: true } },
+          family: { include: { enquiries: { where: { duplicateOfEnquiryId: null }, select: { id: true, studentName: true, gradeInterest: true, status: true } } } },
         },
       });
 
@@ -568,9 +849,10 @@ export async function enquiryRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const existing = await prisma.enquiry.findFirst({
         where: { id: request.params.id, schoolId: request.schoolId },
+        include: { studentStub: { select: { id: true } } },
       });
 
-      if (!existing) {
+      if (!existing || ((await isOwnershipRestricted(request.user)) && existing.ownerUserId !== request.user.sub)) {
         return reply.code(404).send({
           data: null,
           error: { code: "not_found", message: "Enquiry not found" },
@@ -578,6 +860,23 @@ export async function enquiryRoutes(app: FastifyInstance) {
       }
 
       const body = request.body ?? {};
+
+      const nextFollowUpParsed = parseDateTime(body.nextFollowUpAt);
+      const visitAtParsed = parseDateTime(body.visitAt);
+      if (nextFollowUpParsed === "invalid" || visitAtParsed === "invalid") {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: "Date is not valid" } });
+      }
+      if (body.interestLevel != null && !INTEREST_LEVELS.includes(body.interestLevel)) {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: `interestLevel must be one of ${INTEREST_LEVELS.join(", ")}` } });
+      }
+      if (body.ownerUserId !== undefined && body.ownerUserId !== existing.ownerUserId) {
+        if (!(await canChangeEnquiryStatus(request.user, existing.ownerUserId))) {
+          return reply.code(403).send({ data: null, error: { code: "forbidden", message: "Only the assigned owner or an admissions administrator can reassign this lead" } });
+        }
+        if (!(await isAssignableStaff(request.schoolId, body.ownerUserId))) {
+          return reply.code(400).send({ data: null, error: { code: "validation_error", message: "Choose someone from your admissions team" } });
+        }
+      }
 
       const v = new Validator();
       const patchName = body.contactName !== undefined ? v.personName("contactName", body.contactName, "Contact name") : undefined;
@@ -615,8 +914,16 @@ export async function enquiryRoutes(app: FastifyInstance) {
         });
       }
 
-      if (body.status === "admitted" && existing.status === "application") {
-        return reply.code(400).send({ data: null, error: { code: "approval_required", message: "Use the approval chain to move an application to Admitted" } });
+      // Stage guards. Moves are otherwise free (forward, back, reopen), but the
+      // two "done" stages have one way in each.
+      if (statusChanged && existing.status === "enrolled") {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: "This child has already joined the school" } });
+      }
+      if (statusChanged && body.status === "enrolled") {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: "Use \"Confirm joining\" to finish the admission" } });
+      }
+      if (statusChanged && body.status === "admitted" && existing.status !== "application") {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: "Submit the application before offering a seat" } });
       }
 
       if (body.feePlanId !== undefined && body.feePlanId !== null) {
@@ -669,9 +976,27 @@ export async function enquiryRoutes(app: FastifyInstance) {
         mergedFormResponses = { ...existingResponses, ...body.formResponses };
       }
 
+      // Keep the next-call date consistent with the stage: closed leads have
+      // none, a lead coming back from Lost needs one straight away.
+      let nextFollowUpAt: Date | null | undefined = nextFollowUpParsed as Date | null | undefined;
+      let lostReasonPatch: string | null | undefined = body.lostReason;
+      if (statusChanged && body.status && CLOSED_STATUSES.includes(body.status)) {
+        nextFollowUpAt = null;
+      } else if (statusChanged && existing.status === "lost") {
+        nextFollowUpAt = nextFollowUpAt ?? new Date();
+        lostReasonPatch = null;
+      } else if (statusChanged && nextFollowUpAt === undefined && !existing.nextFollowUpAt) {
+        nextFollowUpAt = new Date();
+      }
+      const referredByPatch = body.referredBy !== undefined ? body.referredBy.trim().slice(0, 80) || null : undefined;
+
       const updated = await prisma.enquiry.update({
         where: { id: existing.id },
         data: {
+          nextFollowUpAt,
+          visitAt: visitAtParsed as Date | null | undefined,
+          interestLevel: body.interestLevel,
+          referredBy: referredByPatch,
           contactName: patchName,
           contactPhone: patchPhone,
           contactEmail: patchEmail,
@@ -680,7 +1005,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
           ownerUserId: body.ownerUserId,
           consentCaptured: body.consentCaptured,
           status: body.status,
-          lostReason: body.lostReason,
+          lostReason: lostReasonPatch,
           studentName: patchStudentName,
           studentDateOfBirth: patchStudentDob,
           guardianRelation: body.guardianRelation,
@@ -748,6 +1073,147 @@ export async function enquiryRoutes(app: FastifyInstance) {
       });
 
       return reply.code(201).send({ data: note, meta: {} });
+    }
+  );
+
+  // "Log a call" - the main action. The outcome moves the stage and sets the
+  // next call date, so staff never pick a stage by hand.
+  app.post<{ Params: { id: string }; Body: CallLogBody }>(
+    "/enquiries/:id/calls",
+    { onRequest: scoped(app) },
+    async (request, reply) => {
+      const body = request.body ?? ({} as CallLogBody);
+      const v = new Validator();
+      if (!CALL_OUTCOMES.includes(body.outcome)) v.fail("outcome", "Choose how the call went");
+      const note = v.note("note", body.note, "Note", { max: 1000 });
+      const nextParsed = parseDateTime(body.nextFollowUpAt);
+      const visitParsed = parseDateTime(body.visitAt);
+      if (nextParsed === "invalid") v.fail("nextFollowUpAt", "Next call date is not valid");
+      if (visitParsed === "invalid") v.fail("visitAt", "Visit time is not valid");
+      if (body.interestLevel != null && !INTEREST_LEVELS.includes(body.interestLevel)) v.fail("interestLevel", "Choose hot, warm or cold");
+      const needsNext = body.outcome === "call_back" || body.outcome === "interested";
+      if (needsNext && !(nextParsed instanceof Date)) v.fail("nextFollowUpAt", "Choose when to call next");
+      if (body.outcome === "visit_booked" && !(visitParsed instanceof Date)) v.fail("visitAt", "Choose the visit date and time");
+      const lostReason = body.outcome === "not_joining" ? v.note("lostReason", body.lostReason, "Reason", { required: true, max: 500 }) : undefined;
+      if (v.hasErrors) return v.reject(reply);
+
+      const enquiry = await prisma.enquiry.findFirst({ where: { id: request.params.id, schoolId: request.schoolId } });
+      if (!enquiry || ((await isOwnershipRestricted(request.user)) && enquiry.ownerUserId !== request.user.sub)) {
+        return reply.code(404).send({ data: null, error: { code: "not_found", message: "Enquiry not found" } });
+      }
+      if (!(await canChangeEnquiryStatus(request.user, enquiry.ownerUserId))) {
+        return reply.code(403).send({ data: null, error: { code: "forbidden", message: "Only the assigned owner or an admissions administrator can update this lead" } });
+      }
+      if (CLOSED_STATUSES.includes(enquiry.status)) {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: enquiry.status === "lost" ? "Reopen this enquiry first" : "This child has already joined" } });
+      }
+
+      const orders = await stageOrderMap(request.schoolId);
+      const now = new Date();
+      let status = enquiry.status;
+      let nextFollowUpAt: Date | null;
+      const extra: Prisma.EnquiryUpdateInput = {};
+      switch (body.outcome) {
+        case "no_answer":
+          nextFollowUpAt = nextParsed instanceof Date ? nextParsed : new Date(now.getTime() + DAY_MS);
+          break;
+        case "call_back":
+        case "interested":
+          status = forwardTo(orders, status, "contacted");
+          nextFollowUpAt = nextParsed as Date;
+          break;
+        case "visit_booked":
+          status = forwardTo(orders, status, "visit_scheduled");
+          nextFollowUpAt = visitParsed as Date;
+          extra.visitAt = visitParsed as Date;
+          extra.visitedAt = null;
+          break;
+        default: // not_joining
+          status = "lost";
+          nextFollowUpAt = null;
+          extra.lostReason = lostReason;
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await tx.enquiryCallLog.create({
+          data: { enquiryId: enquiry.id, userId: request.user.sub, outcome: body.outcome, note: note ?? null, nextFollowUpAt },
+        });
+        if (status !== enquiry.status) {
+          await tx.enquiryStageHistory.create({
+            data: { enquiryId: enquiry.id, fromStatus: enquiry.status, toStatus: status, changedByUserId: request.user.sub },
+          });
+        }
+        return tx.enquiry.update({
+          where: { id: enquiry.id },
+          data: {
+            ...extra,
+            status,
+            nextFollowUpAt,
+            ...(body.interestLevel ? { interestLevel: body.interestLevel } : {}),
+            ...(body.outcome !== "no_answer" ? { lastContactedAt: now } : {}),
+          },
+        });
+      });
+
+      return reply.code(201).send({ data: updated, meta: {} });
+    }
+  );
+
+  // After the visit day: did the family come?
+  app.post<{ Params: { id: string }; Body: VisitResultBody }>(
+    "/enquiries/:id/visit-result",
+    { onRequest: scoped(app) },
+    async (request, reply) => {
+      const body = request.body ?? ({} as VisitResultBody);
+      const v = new Validator();
+      if (typeof body.attended !== "boolean") v.fail("attended", "Say whether the family came");
+      if (body.interestLevel != null && !INTEREST_LEVELS.includes(body.interestLevel)) v.fail("interestLevel", "Choose hot, warm or cold");
+      const note = v.note("note", body.note, "Note", { max: 1000 });
+      const nextParsed = parseDateTime(body.nextFollowUpAt);
+      if (nextParsed === "invalid") v.fail("nextFollowUpAt", "Next call date is not valid");
+      if (v.hasErrors) return v.reject(reply);
+
+      const enquiry = await prisma.enquiry.findFirst({ where: { id: request.params.id, schoolId: request.schoolId } });
+      if (!enquiry || ((await isOwnershipRestricted(request.user)) && enquiry.ownerUserId !== request.user.sub)) {
+        return reply.code(404).send({ data: null, error: { code: "not_found", message: "Enquiry not found" } });
+      }
+      if (!(await canChangeEnquiryStatus(request.user, enquiry.ownerUserId))) {
+        return reply.code(403).send({ data: null, error: { code: "forbidden", message: "Only the assigned owner or an admissions administrator can update this lead" } });
+      }
+      if (CLOSED_STATUSES.includes(enquiry.status)) {
+        return reply.code(400).send({ data: null, error: { code: "validation_error", message: "This enquiry is closed" } });
+      }
+
+      const orders = await stageOrderMap(request.schoolId);
+      const now = new Date();
+      const status = forwardTo(orders, enquiry.status, "visit_scheduled");
+      const noteBody = body.attended
+        ? `Visited the school.${note ? ` ${note}` : ""}`
+        : `Didn't come for the visit.${note ? ` ${note}` : ""}`;
+
+      const updated = await prisma.$transaction(async (tx) => {
+        await tx.enquiryNote.create({ data: { enquiryId: enquiry.id, authorUserId: request.user.sub, body: noteBody, type: "lead_note" } });
+        if (status !== enquiry.status) {
+          await tx.enquiryStageHistory.create({
+            data: { enquiryId: enquiry.id, fromStatus: enquiry.status, toStatus: status, changedByUserId: request.user.sub },
+          });
+        }
+        return tx.enquiry.update({
+          where: { id: enquiry.id },
+          data: body.attended
+            ? {
+                status,
+                visitedAt: now,
+                lastContactedAt: now,
+                nextFollowUpAt: nextParsed instanceof Date ? nextParsed : new Date(now.getTime() + DAY_MS),
+                ...(body.interestLevel ? { interestLevel: body.interestLevel } : {}),
+              }
+            : // No-show: clear the visit and put a call to rebook on today's list.
+              { status, visitAt: null, nextFollowUpAt: nextParsed instanceof Date ? nextParsed : now },
+        });
+      });
+
+      return { data: updated, meta: {} };
     }
   );
 
@@ -1046,6 +1512,9 @@ export async function enquiryRoutes(app: FastifyInstance) {
         prisma.document.deleteMany({ where: { enquiryId: enquiry.id } }),
         prisma.enquiryNote.deleteMany({ where: { enquiryId: enquiry.id } }),
         prisma.followUpTask.deleteMany({ where: { enquiryId: enquiry.id } }),
+        prisma.enquiryCallLog.deleteMany({ where: { enquiryId: enquiry.id } }),
+        prisma.interviewRecord.deleteMany({ where: { enquiryId: enquiry.id } }),
+        prisma.enquiryApproval.deleteMany({ where: { enquiryId: enquiry.id } }),
         prisma.enquiryStageHistory.deleteMany({ where: { enquiryId: enquiry.id } }),
         prisma.enquiry.delete({ where: { id: enquiry.id } }),
       ]);
@@ -1110,12 +1579,11 @@ export async function enquiryRoutes(app: FastifyInstance) {
       // same as in any CRM tool") - confirm-admission must not be usable to
       // jump an enquiry straight from an earlier status (e.g. New) to
       // Admitted, skipping Contacted/Visit/Application entirely.
-      const stages = await prisma.pipelineStage.findMany({ where: { schoolId: request.schoolId }, select: { key: true, order: true } });
-      const orderByKey = new Map(stages.map((s) => [s.key, s.order]));
-      if (enquiry.status !== "admitted" && enquiry.status !== "enrolled") {
+      // Joining needs a submitted application (Applied) or a seat offer (Offered).
+      if (enquiry.status !== "application" && enquiry.status !== "admitted") {
         return reply.code(400).send({
           data: null,
-          error: { code: "approval_required", message: "Complete the approval chain before confirming admission" },
+          error: { code: "validation_error", message: "Submit the application before confirming joining" },
         });
       }
 
@@ -1164,7 +1632,15 @@ export async function enquiryRoutes(app: FastifyInstance) {
         }),
         prisma.enquiry.update({
           where: { id: enquiry.id },
-          data: { admissionStartedAt: enquiry.admissionStartedAt ?? new Date(), admissionCompletedAt: new Date() },
+          data: {
+            admissionStartedAt: enquiry.admissionStartedAt ?? new Date(),
+            admissionCompletedAt: new Date(),
+            status: "enrolled",
+            nextFollowUpAt: null,
+          },
+        }),
+        prisma.enquiryStageHistory.create({
+          data: { enquiryId: enquiry.id, fromStatus: enquiry.status, toStatus: "enrolled", changedByUserId: request.user.sub },
         }),
       ]);
 

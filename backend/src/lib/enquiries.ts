@@ -16,7 +16,7 @@ export type ActivityCategory = "lead" | "communication" | "admission";
 
 export interface ActivityItem {
   id: string;
-  type: "stage_change" | "note_added" | "task_created" | "task_sent";
+  type: "stage_change" | "note_added" | "task_created" | "task_sent" | "call_logged";
   category: ActivityCategory;
   occurredAt: string;
   actorName: string | null;
@@ -46,6 +46,15 @@ interface EnquiryWithActivitySources {
     createdAt: Date;
     sentAt: Date | null;
     assignedTo: { fullName: string } | null;
+  }[];
+  // Optional so older callers/tests that don't load call logs still type-check.
+  callLogs?: {
+    id: string;
+    outcome: string;
+    note: string | null;
+    nextFollowUpAt: Date | null;
+    createdAt: Date;
+    user: { fullName: string } | null;
   }[];
 }
 
@@ -93,6 +102,17 @@ export function buildActivityFeed(enquiry: EnquiryWithActivitySources): Activity
         payload: { channel: t.channel },
       });
     }
+  }
+
+  for (const c of enquiry.callLogs ?? []) {
+    items.push({
+      id: `call-${c.id}`,
+      type: "call_logged",
+      category: "communication",
+      occurredAt: c.createdAt.toISOString(),
+      actorName: c.user?.fullName ?? null,
+      payload: { outcome: c.outcome, note: c.note, nextFollowUpAt: c.nextFollowUpAt?.toISOString() ?? null },
+    });
   }
 
   return items.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());

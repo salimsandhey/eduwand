@@ -64,6 +64,8 @@ export async function publicEnquiryRoutes(app: FastifyInstance) {
           source: "website",
           gradeInterest,
           consentCaptured: true,
+          // Unassigned, due now: shows on every front-desk/admin Today list.
+          nextFollowUpAt: new Date(),
           status: "new",
         },
       });

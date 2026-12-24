@@ -6,7 +6,8 @@ export type RootStackParamList = {
   EnquiryDetail: { enquiryId: string };
   NewEnquiryForm: undefined;
   EditEnquiry: { enquiryId: string };
-  AdmissionConfirmation: { enquiryId: string };
+  // mode "apply" = fill the application form; "join" = confirm joining (class + date).
+  AdmissionConfirmation: { enquiryId: string; mode?: "apply" | "join" };
   BulkUpload: undefined;
   CreateAssignment: { topicId?: string; assignmentId?: string } | undefined;
   AssignmentAiSetup: { topicId: string };

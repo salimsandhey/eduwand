@@ -9,7 +9,15 @@ import { StatTile } from "../../components/StatTile";
 import { BarChart } from "../../components/BarChart";
 import { formatEnumLabel } from "../../utils/format";
 
-const FUNNEL_STAGES: EnquiryStatus[] = ["new", "contacted", "visit_scheduled", "visit_done", "application", "admitted", "enrolled"];
+const FUNNEL_STAGES: EnquiryStatus[] = ["new", "contacted", "visit_scheduled", "application", "admitted", "enrolled"];
+// Same plain labels the app shows for the default stages.
+const STAGE_LABELS: Partial<Record<EnquiryStatus, string>> = {
+  contacted: "Talking",
+  visit_scheduled: "Visit",
+  application: "Applied",
+  admitted: "Offered",
+  enrolled: "Joined",
+};
 const SEQ_COLORS = ["var(--seq-1)", "var(--seq-2)", "var(--seq-3)", "var(--seq-4)", "var(--seq-5)", "var(--seq-6)"];
 
 export function SchoolOverview() {
@@ -54,7 +62,7 @@ export function SchoolOverview() {
             <Card title="Funnel snapshot">
               <BarChart
                 data={FUNNEL_STAGES.map((stage, i) => ({
-                  label: formatEnumLabel(stage),
+                  label: STAGE_LABELS[stage] ?? formatEnumLabel(stage),
                   value: funnel.byStatus[stage] ?? 0,
                   color: SEQ_COLORS[i],
                 }))}

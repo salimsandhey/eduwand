@@ -330,6 +330,7 @@ model AppUser {
   contextUploadLogs          ContextUploadLog[]
   roleGrants                UserRoleGrant[]
   interviews                 InterviewRecord[]           @relation("InterviewConductedBy")
+  enquiryCallLogs            EnquiryCallLog[]            @relation("EnquiryCallLogUser")
   approvals                  EnquiryApproval[]           @relation("ApprovalDecidedBy")
   creditAccount              TeacherCreditAccount?
   creditLedgerEntries        CreditLedgerEntry[]
@@ -430,6 +431,16 @@ model Enquiry {
   // rather than the admission tab.
   formResponses         Json?        @map("form_responses")
   approvalChainSnapshot Json?        @map("approval_chain_snapshot")
+  // Who sent this family our way, when source is "referral".
+  referredBy            String?      @map("referred_by")
+  // The one date that drives the counsellor's Today list: when this lead
+  // needs its next call. Null only for closed (lost/enrolled) leads.
+  nextFollowUpAt        DateTime?    @map("next_follow_up_at")
+  lastContactedAt       DateTime?    @map("last_contacted_at")
+  visitAt               DateTime?    @map("visit_at")
+  visitedAt             DateTime?    @map("visited_at")
+  // hot | warm | cold, set after the visit (or a call).
+  interestLevel         String?      @map("interest_level")
   createdAt             DateTime     @default(now()) @map("created_at")
   updatedAt             DateTime     @updatedAt @map("updated_at")
   createdBy             String?      @map("created_by") @db.Uuid
@@ -442,12 +453,31 @@ model Enquiry {
   documents     Document[]
   interviews    InterviewRecord[]
   approvals     EnquiryApproval[]
+  callLogs      EnquiryCallLog[]
 
+  @@index([schoolId, ownerUserId, nextFollowUpAt])
   @@index([schoolId, status])
   @@index([schoolId, academicYearId, status])
   @@index([schoolId, contactPhone])
   @@index([feePlanId])
   @@map("enquiry")
+}
+
+// One row per "Log a call" - outcome is one of: no_answer, call_back,
+// interested, visit_booked, not_joining.
+model EnquiryCallLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  enquiryId      String    @map("enquiry_id") @db.Uuid
+  enquiry        Enquiry   @relation(fields: [enquiryId], references: [id])
+  userId         String?   @map("user_id") @db.Uuid
+  user           AppUser?  @relation("EnquiryCallLogUser", fields: [userId], references: [id])
+  outcome        String
+  note           String?
+  nextFollowUpAt DateTime? @map("next_follow_up_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([enquiryId, createdAt])
+  @@map("enquiry_call_log")
 }
 
 model InterviewRecord {
