@@ -255,6 +255,14 @@ const ADMISSION_DRAFT_FIXED_KEYS = new Set<string>([
 ]);
 
 interface ListQuery {
+  /** Narrow to follow-ups that are late, due today or coming up (needs dayStart and dayEnd). */
+  due?: "late" | "today" | "upcoming";
+  /** The caller's local day, as ISO timestamps. */
+  dayStart?: string;
+  dayEnd?: string;
+  gradeInterest?: string;
+  /** "due" puts the soonest follow-up first; the default is newest first. */
+  sort?: "due";
   status?: string;
   source?: string;
   ownerUserId?: string;
@@ -505,6 +513,9 @@ export async function enquiryRoutes(app: FastifyInstance) {
         ...(source ? { source } : {}),
         ...(ownerUserId ? { ownerUserId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
+        ...(request.query.gradeInterest
+          ? { gradeInterest: { equals: request.query.gradeInterest.trim().slice(0, 60), mode: "insensitive" as const } }
+          : {}),
         ...(search
           ? {
               OR: [
@@ -520,12 +531,36 @@ export async function enquiryRoutes(app: FastifyInstance) {
         // Own leads only - overrides any ownerUserId the caller tried to pass.
         baseWhere.ownerUserId = request.user.sub;
       }
-      const where: Prisma.EnquiryWhereInput = { ...baseWhere, ...(status ? { status } : {}) };
+      const stageWhere: Prisma.EnquiryWhereInput = { ...baseWhere, ...(status ? { status } : {}) };
+
+      const dayStart = new Date(request.query.dayStart ?? "");
+      const dayEnd = new Date(request.query.dayEnd ?? "");
+      const hasDay = !Number.isNaN(dayStart.getTime()) && !Number.isNaN(dayEnd.getTime());
+      const dueWhere: Record<string, Prisma.EnquiryWhereInput> = hasDay
+        ? {
+            late: { nextFollowUpAt: { lt: dayStart } },
+            today: { nextFollowUpAt: { gte: dayStart, lt: dayEnd } },
+            upcoming: { nextFollowUpAt: { gte: dayEnd } },
+          }
+        : {};
+      const due = request.query.due;
+      const where: Prisma.EnquiryWhereInput = due && dueWhere[due] ? { ...stageWhere, ...dueWhere[due] } : stageWhere;
+      // How many of this stage sit in each due bucket, for the filter tabs.
+      const dueCounts = hasDay
+        ? Object.fromEntries(
+            await Promise.all(
+              Object.entries(dueWhere).map(async ([key, extra]) => [key, await prisma.enquiry.count({ where: { ...stageWhere, ...extra } })])
+            )
+          )
+        : undefined;
 
       const [items, totalCount, grouped] = await Promise.all([
         prisma.enquiry.findMany({
           where,
-          orderBy: { createdAt: "desc" },
+          orderBy:
+            request.query.sort === "due"
+              ? [{ nextFollowUpAt: { sort: "asc", nulls: "last" } }, { id: "asc" }]
+              : [{ createdAt: "desc" }, { id: "asc" }],
           skip: (page - 1) * pageSize,
           take: pageSize,
           include: { owner: { select: { id: true, fullName: true } } },
@@ -539,7 +574,7 @@ export async function enquiryRoutes(app: FastifyInstance) {
 
       return {
         data: items,
-        meta: { page, pageSize, totalCount, stageCounts },
+        meta: { page, pageSize, totalCount, stageCounts, dueCounts },
       };
     }
   );

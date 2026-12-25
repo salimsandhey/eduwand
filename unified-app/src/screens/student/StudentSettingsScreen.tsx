@@ -1,10 +1,12 @@
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
+import { LogoutConfirm } from "../../components/LogoutConfirm";
 import { StudentAvatar } from "../../components/StudentAvatar";
 import { api } from "../../api/client";
 import { capitalizeFirst } from "../../utils/text";
@@ -17,15 +19,9 @@ type Props = NativeStackScreenProps<RootStackParamList, "StudentSettings">;
 // upload, no self-delete. Just who they're signed in as, the pages every
 // account needs, and a way to sign out.
 export function StudentSettingsScreen({ navigation }: Props) {
-  const { user, accessToken, logout } = useAuth();
+  const { user, accessToken } = useAuth();
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   const { colors, cardShadow, pressedOpacity } = useTheme();
-
-  function confirmLogout() {
-    Alert.alert("Log out?", "You'll need your phone number and a new code to sign back in.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Log out", style: "destructive", onPress: logout },
-    ]);
-  }
 
   return (
     <Screen edges={["bottom"]}>
@@ -54,7 +50,7 @@ export function StudentSettingsScreen({ navigation }: Props) {
         </View>
 
         <Pressable
-          onPress={confirmLogout}
+          onPress={() => setConfirmingLogout(true)}
           style={({ pressed }) => [styles.logoutButton, { borderColor: colors.danger }, pressed && { opacity: pressedOpacity }]}
           accessibilityRole="button"
           accessibilityLabel="Log out"
@@ -63,6 +59,7 @@ export function StudentSettingsScreen({ navigation }: Props) {
           <Text style={[styles.logoutText, { color: colors.danger }]}>Log out</Text>
         </Pressable>
       </ScrollView>
+      <LogoutConfirm visible={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </Screen>
   );
 }

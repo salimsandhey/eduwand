@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { describeError, isNetworkError, NETWORK_MESSAGE } from "./errorMessage";
-import { toastDurationMs, withReadingTime } from "./toastRules";
+import { toastDurationMs, toastTitle, withReadingTime } from "./toastRules";
 
 test("describeError uses the server's own short message", () => {
   assert.equal(describeError(new Error("Not enough credits to grade this submission"), "Couldn't grade"), "Not enough credits to grade this submission");
@@ -20,6 +20,13 @@ test("describeError recognises a lost connection", () => {
   assert.equal(describeError(new Error("Request timed out"), "Couldn't save"), NETWORK_MESSAGE);
   assert.equal(isNetworkError(new Error("Invalid code")), false);
   assert.equal(isNetworkError("nope"), false);
+});
+
+test("the headline uses the person's first name when there is one", () => {
+  assert.equal(toastTitle("success", "  priya sharma "), "All done, Priya");
+  assert.equal(toastTitle("error", "Ravi"), "That didn't work, Ravi");
+  assert.equal(toastTitle("info", undefined), "Heads up");
+  assert.equal(toastTitle("success", "   "), "All done");
 });
 
 test("errors stay on screen longest, and a button adds time to press it", () => {

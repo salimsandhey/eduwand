@@ -367,8 +367,7 @@ export function NewEnquiryFormScreen({ navigation }: Props) {
                   selectedKey={ownerUserId}
                   onSelect={setOwnerUserId}
                   triggerLabel={ownerLabel}
-                  triggerIcon="person-circle-outline"
-                  variant="field"
+                  variant="input"
                   hue={colors.accent}
                 />
               </>

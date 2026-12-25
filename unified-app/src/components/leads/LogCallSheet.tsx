@@ -135,7 +135,8 @@ export function LogCallSheet({
               {INTEREST_LEVELS.map((level) => (
                 <Chip
                   key={level.key}
-                  label={`${level.emoji} ${level.label}`}
+                  label={level.label}
+                  icon={level.icon}
                   selected={interest === level.key}
                   onPress={() => setInterest(interest === level.key ? null : level.key)}
                 />

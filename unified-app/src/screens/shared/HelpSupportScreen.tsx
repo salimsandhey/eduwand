@@ -45,7 +45,6 @@ export function HelpSupportScreen() {
           <View style={styles.heroIcon}>
             <Ionicons name="help-buoy-outline" size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.heroTitle}>Help & support</Text>
           <Text style={styles.heroSubtitle}>
             We&apos;re here if you get stuck. Reach the team directly or check a quick answer below.
           </Text>
@@ -168,9 +167,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     zIndex: 2,
   },
-  heroTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", letterSpacing: -0.4, zIndex: 2 },
   heroSubtitle: {
-    marginTop: 8,
     color: "rgba(255,255,255,0.85)",
     fontSize: 13,
     lineHeight: 19,

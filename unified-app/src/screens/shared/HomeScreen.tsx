@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
   LayoutAnimation, type ViewInstance, type ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "../../context/AuthContext";
 import { useSplashDone } from "../../context/SplashContext";
@@ -64,12 +64,6 @@ const ENROLMENT_SUMMARY = {
 type WorkSection = "late" | "today" | "visits";
 const WORK_SECTION_TITLE: Record<WorkSection, string> = { visits: "Visits today", late: "Late calls", today: "Call today" };
 const WORK_SECTION_TONE: Record<WorkSection, string> = { visits: "#E5A72D", late: "#F2675B", today: "#7359D9" };
-
-// TESTING ONLY - while the "Complete your profile" popup is still being
-// polished: show it on every app launch, ignoring a saved Skip (Skip still
-// hides it for the rest of that session). __DEV__ keeps it out of release
-// builds; set to false once the popup work is signed off.
-const PROFILE_PROMPT_SHOW_EVERY_LAUNCH = __DEV__ && true;
 
 // "Help & support" quick-action cat: hidden (tucked behind the card, moved
 // down from its peek spot) until the counsellor has scrolled this far through
@@ -193,24 +187,23 @@ export function HomeScreen() {
   const setupIncomplete = !!onboardingTasks && onboardingTasks.completedCount < onboardingTasks.totalCount;
   // dockCoordinates = the AI button where the welcome cat docks - the profile
   // popup's entrance orb launches from there, as if the cat delivers it.
-  const { isWelcomeSequenceComplete, dockCoordinates } = useWelcomeMascot();
+  const isHomeFocused = useIsFocused();
+  const { isWelcomeActive, isFlying, isMascotDocked, setHomeClearForAiTag, dockCoordinates } = useWelcomeMascot();
+  // The cat's full-screen intro is over (or this account never plays it).
+  const isCatIntroDone = !!user && !isWelcomeActive && !isFlying && (user.hasSeenMascotWelcome || isMascotDocked);
   // Shows once per teacher, on first login only - hasSeenOnboardingTour is
   // persisted server-side (set by markOnboardingTourSeen below) and never
   // resets itself. splashDone keeps it from popping up over the splash
   // animation, which runs in its own native layer always on top.
-  // isWelcomeSequenceComplete keeps it from popping up UNDER/over the
-  // full-screen mascot welcome too - for a brand-new account both start
-  // out "not seen" at once, and without this the tour's slides and the
-  // cat's full-screen intro would render on screen simultaneously.
-  const showTour = isTeacher && !!user && splashDone && isWelcomeSequenceComplete && !user.hasSeenOnboardingTour;
+  // isCatIntroDone keeps it from popping up UNDER/over the full-screen mascot
+  // welcome - for a brand-new account both start out "not seen" at once.
+  const showTour = isTeacher && !!user && splashDone && isCatIntroDone && !user.hasSeenOnboardingTour;
 
   // "Complete your profile" prompt. Waits its turn behind everything else
-  // that greets the user on open (splash, the whole cat welcome - intro,
-  // flight and the post-dock spotlight - and the teacher's first-login tour)
-  // so two overlays never stack. Skip is
-  // permanent (saved server-side); "Complete profile" and Android back only
-  // hide it for this session, so an abandoned profile gets one more nudge on
-  // a later launch. A complete profile never qualifies, so no flag is needed.
+  // that greets the user on open (splash, the cat welcome and the teacher's
+  // first-login tour) so two overlays never stack; the AI intro tag follows
+  // once this one is closed. It shows once per account: any way of closing it
+  // is saved server-side. A complete profile never qualifies.
   const [profilePromptHiddenThisSession, setProfilePromptHiddenThisSession] = useState(false);
   const [showProfilePrompt, setShowProfilePrompt] = useState(false);
   // Separate from the popup: the progress ring around the header avatar stays
@@ -224,7 +217,7 @@ export function HomeScreen() {
   const profilePromptEligible =
     !!user &&
     showProfileProgress &&
-    (PROFILE_PROMPT_SHOW_EVERY_LAUNCH || !user.hasDismissedProfilePrompt) &&
+    !user.hasDismissedProfilePrompt &&
     !profilePromptHiddenThisSession;
   // The ring stays hidden while the popup is still due this session and draws
   // itself in once it's resolved - on Skip, the instant the popup's orb lands
@@ -243,15 +236,21 @@ export function HomeScreen() {
   const handleTourExited = useCallback(() => {
     setTimeout(() => setTourClosing(false), 350);
   }, []);
-  const profilePromptReady = profilePromptEligible && splashDone && isWelcomeSequenceComplete && !showTour && !tourClosing;
+  const profilePromptReady = profilePromptEligible && splashDone && isCatIntroDone && !showTour && !tourClosing;
+
+  // Tell the tab bar when its AI intro tag may appear.
+  // Not while another screen covers Home - it would play out unseen.
+  const isClearForAiTag = isHomeFocused && splashDone && isCatIntroDone && !showTour && !tourClosing && !profilePromptEligible;
+  useEffect(() => {
+    setHomeClearForAiTag(isClearForAiTag);
+    return () => setHomeClearForAiTag(false);
+  }, [isClearForAiTag, setHomeClearForAiTag]);
 
   useEffect(() => {
     if (!profilePromptReady) {
       setShowProfilePrompt(false);
       return;
     }
-    // Straight in, as the cat's spotlight starts leaving - the popup's backdrop
-    // fades up while the spotlight's dim fades out, so they cross-fade.
     setShowProfilePrompt(true);
   }, [profilePromptReady]);
   useEffect(() => {
@@ -475,14 +474,6 @@ export function HomeScreen() {
                     ) : null}
                   </Pressable>
                   <Pressable
-                    onPress={() => navigation.navigate("NewEnquiryForm")}
-                    style={({ pressed }) => [styles.teacherIconButton, { backgroundColor: colors.surface }, pressed && { opacity: pressedOpacity }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="New enquiry"
-                  >
-                    <Ionicons name="person-add" size={18} color={colors.accent} />
-                  </Pressable>
-                  <Pressable
                     ref={profileAvatarRef}
                     collapsable={false}
                     style={({ pressed }) => [
@@ -660,13 +651,13 @@ export function HomeScreen() {
                 onPress={() => navigation.navigate("NewEnquiryForm")}
               />
               <ActionCard
-                icon="people-outline"
-                label="All leads"
-                hint="Search & filter"
+                icon="notifications-outline"
+                label="Notifications"
+                hint="Your alerts"
                 tone="#5B3FD6"
                 colors={colors}
                 pressedOpacity={pressedOpacity}
-                onPress={() => navigation.navigate("Enquiries")}
+                onPress={() => navigation.navigate("Notifications")}
               />
               <ActionCard
                 icon="grid-outline"
@@ -1074,6 +1065,7 @@ export function HomeScreen() {
         enterFromPoint={dockCoordinates}
         onComplete={() => {
           setProfilePromptHiddenThisSession(true);
+          dismissProfilePrompt();
           navigation.navigate("Profile");
         }}
         onSkip={() => {
@@ -1081,7 +1073,10 @@ export function HomeScreen() {
           setProfilePromptHiddenThisSession(true);
           dismissProfilePrompt();
         }}
-        onLater={() => setProfilePromptHiddenThisSession(true)}
+        onLater={() => {
+          setProfilePromptHiddenThisSession(true);
+          dismissProfilePrompt();
+        }}
       />
     ) : null}
     </>

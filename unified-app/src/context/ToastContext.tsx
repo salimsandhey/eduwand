@@ -18,6 +18,7 @@ export interface ActiveToast {
   kind: ToastKind;
   message: string;
   action?: ToastAction;
+  durationMs: number;
 }
 
 export interface ToastApi {
@@ -53,11 +54,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const text = message.trim();
       if (!text) return;
       if (timer.current) clearTimeout(timer.current);
-      setToast({ id: nextId.current++, kind, message: text, action: options?.action });
+      const durationMs = withReadingTime(toastDurationMs(kind, !!options?.action, options?.durationMs), text);
+      setToast({ id: nextId.current++, kind, message: text, action: options?.action, durationMs });
       feedback(kind);
       // Read aloud for screen-reader users, who won't see a banner appear.
       AccessibilityInfo.announceForAccessibility(text);
-      timer.current = setTimeout(() => setToast(null), withReadingTime(toastDurationMs(kind, !!options?.action, options?.durationMs), text));
+      timer.current = setTimeout(() => setToast(null), durationMs);
     },
     []
   );

@@ -4,6 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { AdminStatusProvider, useAdminStatus } from "../context/AdminStatusContext";
 import { SchoolPicker } from "./SchoolPicker";
 import { NavIcon } from "./NavIcon";
+import { Modal, ModalFooter } from "./Modal";
+import { btn } from "./buttons";
 import { NAV_SECTIONS, isPathActive } from "./nav";
 import type { NavItem, NavSection } from "./nav";
 import { formatEnumLabel } from "../utils/format";
@@ -105,6 +107,7 @@ function Sidebar({ sections }: { sections: NavSection[] }) {
 function ProfileMenu() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -151,7 +154,12 @@ function ProfileMenu() {
               <span style={styles.roleChip}>{formatEnumLabel(user?.role)}</span>
             </div>
           </div>
-          <button style={styles.menuItem} role="menuitem" onClick={logout}>
+          <button style={styles.menuItem} role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setConfirmingLogout(true);
+            }}
+          >
             <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
               <path d="M16 17l5-5-5-5" />
@@ -160,6 +168,20 @@ function ProfileMenu() {
             Log out
           </button>
         </div>
+      ) : null}
+
+      {confirmingLogout ? (
+        <Modal title="Log out?" onClose={() => setConfirmingLogout(false)} width={420}>
+          <p style={{ margin: 0, fontSize: 14 }}>You will need to sign in again to use the dashboard.</p>
+          <ModalFooter>
+            <button type="button" style={btn.secondary} onClick={() => setConfirmingLogout(false)}>
+              Cancel
+            </button>
+            <button type="button" style={btn.danger} onClick={logout}>
+              Log out
+            </button>
+          </ModalFooter>
+        </Modal>
       ) : null}
     </div>
   );

@@ -54,15 +54,23 @@ export function LeadRow({
       style={({ pressed }) => [styles.card, { backgroundColor: colors.surface, borderColor: late ? colors.danger : colors.border }, pressed && { opacity: pressedOpacity }]}
     >
       <View style={styles.top}>
-        <Image
-          source={resolveEnquiryImageSource({ id: lead.id, contactName: lead.contactName, avatarKey: lead.avatarKey })}
-          style={[styles.avatar, { backgroundColor: colors.surfaceRaised }]}
-        />
+        <View style={[styles.avatarWrap, { backgroundColor: colors.surfaceRaised }]}>
+          <Image
+            source={resolveEnquiryImageSource({ id: lead.id, contactName: lead.contactName, avatarKey: lead.avatarKey })}
+            style={styles.avatar}
+            resizeMode="cover"
+          />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
             {capitalizeFirst(name)}
             {lead.gradeInterest ? <Text style={{ color: colors.textMuted, fontWeight: "600" }}>{`  ·  ${capitalizeFirst(lead.gradeInterest)}`}</Text> : null}
-            {interest ? `  ${interest.emoji}` : ""}
+            {interest ? (
+              <Text accessibilityLabel={`${interest.label} lead`}>
+                {"  "}
+                <Ionicons name={interest.icon} size={13} color={interest.color} />
+              </Text>
+            ) : null}
           </Text>
           <Text style={[styles.parent, { color: colors.textMuted }]} numberOfLines={1}>
             {lead.studentName ? capitalizeFirst(lead.contactName) : lead.contactPhone}
@@ -124,7 +132,8 @@ function IconButton({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyp
 const styles = StyleSheet.create({
   card: { ...softCardShadow, borderRadius: 18, borderWidth: 1, padding: 12, marginBottom: 10, gap: 10 },
   top: { flexDirection: "row", alignItems: "center", gap: 10 },
-  avatar: { width: 42, height: 42, borderRadius: 21 },
+  avatarWrap: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 44, height: 44, borderRadius: 22 },
   name: { fontSize: 14, fontWeight: "800" },
   parent: { fontSize: 11.5, fontWeight: "500", marginTop: 2 },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 110 },

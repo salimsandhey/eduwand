@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
@@ -10,11 +10,12 @@ import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { LeadRow } from "../../components/leads/LeadRow";
+import { EdgeFadeScroll } from "../../components/EdgeFadeScroll";
 import { LogCallSheet } from "../../components/leads/LogCallSheet";
 import { Chip } from "../../components/leads/Chip";
 import { usePipelineStages } from "../../hooks/usePipelineStages";
 import { useTabBarScrollHandler } from "../../navigation/TabBarScrollContext";
-import { useTabBarClearance, useTabBarTop } from "../../navigation/useTabBarClearance";
+import { useTabBarClearance } from "../../navigation/useTabBarClearance";
 import { TypewriterText } from "../../components/TypewriterText";
 import { decorativeAssets } from "../../theme/decorativeAssets";
 import { softCardShadow } from "../../theme/tokens";
@@ -25,34 +26,15 @@ import { capitalizeFirst } from "../../utils/text";
 type Props = CompositeScreenProps<BottomTabScreenProps<EnrolmentTabParamList, "Enquiries">, NativeStackScreenProps<RootStackParamList>>;
 
 const PAGE_SIZE = 40;
-
-const QUICK_MENU: { route: "NewEnquiryForm" | "BulkUpload" | "Pipeline"; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { route: "Pipeline", label: "Board view", icon: "grid-outline" },
-  { route: "BulkUpload", label: "Bulk upload", icon: "cloud-upload-outline" },
-  { route: "NewEnquiryForm", label: "New enquiry", icon: "add" },
-];
+const LIST_PADDING = 18;
 
 /** Every lead, searchable, filtered by stage with live counts. */
 export function EnquiryListScreen({ navigation }: Props) {
   const { accessToken } = useAuth();
-  const { colors, cardShadow, pressedOpacity } = useTheme();
+  const { colors, pressedOpacity } = useTheme();
   const { stages } = usePipelineStages();
-  const tabBarClearance = useTabBarClearance(18);
-  // The + button floats just above the tab bar (and its AI button); the menu opens above it.
-  const fabBottom = useTabBarTop(46);
+  const tabBarClearance = useTabBarClearance();
   const [searchFocused, setSearchFocused] = useState(false);
-  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
-  const quickMenuAnim = useRef(new Animated.Value(0)).current;
-
-  function setQuickMenu(open: boolean) {
-    setQuickMenuOpen(open);
-    Animated.spring(quickMenuAnim, { toValue: open ? 1 : 0, useNativeDriver: true, tension: 190, friction: 16 }).start();
-  }
-
-  function quickGo(route: "NewEnquiryForm" | "BulkUpload" | "Pipeline") {
-    setQuickMenu(false);
-    navigation.navigate(route);
-  }
   const handleTabBarScroll = useTabBarScrollHandler();
 
   const [query, setQuery] = useState("");
@@ -154,12 +136,12 @@ export function EnquiryListScreen({ navigation }: Props) {
         <Image source={decorativeAssets.searchMascotThinking} style={styles.searchMascot} resizeMode="contain" />
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <EdgeFadeScroll bleed={LIST_PADDING} contentContainerStyle={styles.chips}>
         <Chip label={`All ${allCount}`} selected={stage === null} onPress={() => setStage(null)} />
         {stages.map((s) => (
           <Chip key={s.key} label={`${s.label} ${counts[s.key] ?? 0}`} selected={stage === s.key} onPress={() => setStage(s.key)} />
         ))}
-      </ScrollView>
+      </EdgeFadeScroll>
 
       <View style={styles.listHeaderRow}>
         <Text style={[styles.listCount, { color: colors.textPrimary }]}>
@@ -172,7 +154,7 @@ export function EnquiryListScreen({ navigation }: Props) {
           style={({ pressed }) => [styles.boardLink, pressed && { opacity: pressedOpacity }]}
         >
           <Ionicons name="grid-outline" size={14} color={colors.accent} />
-          <Text style={[styles.boardLinkText, { color: colors.accent }]}>Board view</Text>
+          <Text style={[styles.boardLinkText, { color: colors.accent }]}>By stage</Text>
         </Pressable>
       </View>
     </View>
@@ -234,57 +216,12 @@ export function EnquiryListScreen({ navigation }: Props) {
         childName={callLead ? capitalizeFirst(callLead.studentName || callLead.contactName) : ""}
       />
 
-      {quickMenuOpen ? <Pressable style={StyleSheet.absoluteFill} onPress={() => setQuickMenu(false)} accessibilityLabel="Close menu" /> : null}
-
-      <Animated.View
-        pointerEvents={quickMenuOpen ? "auto" : "none"}
-        style={[
-          styles.quickMenuPanel,
-          { bottom: fabBottom + 68, backgroundColor: colors.surface },
-          cardShadow,
-          {
-            opacity: quickMenuAnim,
-            transform: [
-              { translateY: quickMenuAnim.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) },
-              { scaleY: quickMenuAnim.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }) },
-            ],
-          },
-        ]}
-      >
-        {QUICK_MENU.map((item, index) => (
-          <View key={item.route}>
-            {index > 0 ? <View style={[styles.quickMenuDivider, { backgroundColor: colors.border }]} /> : null}
-            <Pressable
-              onPress={() => quickGo(item.route)}
-              style={({ pressed }) => [styles.quickMenuRow, pressed && { opacity: pressedOpacity }]}
-              accessibilityRole="button"
-            >
-              <View style={[styles.quickMenuIcon, { backgroundColor: colors.accentSoft }]}>
-                <Ionicons name={item.icon} size={17} color={colors.accent} />
-              </View>
-              <Text style={[styles.quickMenuLabel, { color: colors.textPrimary }]}>{item.label}</Text>
-            </Pressable>
-          </View>
-        ))}
-      </Animated.View>
-
-      <Pressable
-        onPress={() => setQuickMenu(!quickMenuOpen)}
-        style={({ pressed }) => [styles.primaryFab, { bottom: fabBottom, backgroundColor: colors.accent }, cardShadow, pressed && { opacity: pressedOpacity }]}
-        accessibilityRole="button"
-        accessibilityLabel="Add"
-        accessibilityState={{ expanded: quickMenuOpen }}
-      >
-        <Animated.View style={{ transform: [{ rotate: quickMenuAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "45deg"] }) }] }}>
-          <Ionicons name="add" size={26} color={colors.accentOn} />
-        </Animated.View>
-      </Pressable>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 18, paddingTop: 14 },
+  list: { paddingHorizontal: LIST_PADDING, paddingTop: 14 },
   header: { marginBottom: 4 },
   pageTitle: { fontSize: 28, fontWeight: "800", letterSpacing: -0.6 },
   pageSubtitle: { marginTop: 6, fontSize: 13, fontWeight: "500", lineHeight: 18 },
@@ -301,7 +238,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   searchInput: { flex: 1, fontSize: 14, paddingVertical: 0 },
-  searchMascot: { position: "absolute", right: 6, top: 4, width: 44, height: 44 },
+  searchMascot: { position: "absolute", right: 6, bottom: -1, width: 44, height: 44 },
   chips: { gap: 8, paddingTop: 16, paddingBottom: 4 },
   listHeaderRow: { marginTop: 14, marginBottom: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   listCount: { fontSize: 20, fontWeight: "800", letterSpacing: -0.4 },
@@ -313,10 +250,4 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 18, fontWeight: "800" },
   emptyText: { marginTop: 8, textAlign: "center", fontSize: 13, lineHeight: 20 },
   retry: { marginTop: 8, borderWidth: 1.5, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 8 },
-  primaryFab: { position: "absolute", right: 20, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  quickMenuPanel: { position: "absolute", right: 20, width: 186, borderRadius: 20, paddingVertical: 6, transformOrigin: "bottom" },
-  quickMenuRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
-  quickMenuIcon: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  quickMenuLabel: { fontSize: 13, fontWeight: "700" },
-  quickMenuDivider: { height: 1, marginHorizontal: 12 },
 });

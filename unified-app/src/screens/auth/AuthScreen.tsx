@@ -35,6 +35,9 @@ const CODE_LENGTH = 6;
 const DEV_QUICK_LOGIN_ACCOUNTS = [
   { label: "Teacher", email: "teacher1@eduwand.com", password: "ZqpM5IMiUXvY", icon: "school-outline" as const },
   { label: "Front Desk", email: "front@eduwand.com", password: "O2d_Z3sb7uvk", icon: "call-outline" as const },
+  { label: "Counsellor", email: "counsellor@dev.eduwand.local", password: "Admin@123", icon: "people-outline" as const },
+  // Students have no password: they sign in with a code emailed to them (see handleQuickLogin).
+  { label: "Student", email: "student@dev.eduwand.local", password: null, icon: "happy-outline" as const },
 ];
 
 export function AuthScreen() {
@@ -272,7 +275,18 @@ export function AuthScreen() {
     setSignupCode("");
   }
 
-  function handleQuickLogin(accountEmail: string, accountPassword: string) {
+  async function handleQuickLogin(accountEmail: string, accountPassword: string | null) {
+    if (accountPassword === null) {
+      // A local backend in dev OTP mode hands the code back, so it can be entered straight away.
+      try {
+        const code = await requestStudentOtp(accountEmail);
+        const { students, selectionToken } = await verifyStudentOtp(accountEmail, code ?? "123456");
+        await selectStudent(students[0].id, selectionToken);
+      } catch {
+        // Shown via the auth context error.
+      }
+      return;
+    }
     setEmail(accountEmail);
     setPassword(accountPassword);
     login(accountEmail, accountPassword);
@@ -556,13 +570,6 @@ export function AuthScreen() {
                       <Pressable hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { clearError(); setStaffMode("signup"); }} style={styles.forgotPasswordButton}>
                         <Text style={[styles.forgotPasswordText, { color: colors.accent }]}>New teacher? Create your own workspace</Text>
                       </Pressable>
-
-                      {error ? (
-                        <View style={styles.errorRow}>
-                          <Ionicons name="alert-circle" size={16} color={colors.danger} />
-                          <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
-                        </View>
-                      ) : null}
 
                       {__DEV__ ? (
                         <View style={styles.quickLoginSection}>
@@ -965,8 +972,6 @@ export function AuthScreen() {
                         {studentEmail ? <Pressable onPress={() => setStudentEmail("")} hitSlop={8}><Ionicons name="close-circle" size={18} color={colors.textMuted} /></Pressable> : null}
                       </View>
                       <FieldError message={studentEmailV.error("studentEmail")} />
-
-                      <ErrorMessage message={error} />
                     </View>
                   ) : null}
 
@@ -986,7 +991,6 @@ export function AuthScreen() {
                           />
                         ))}
                       </View>
-                      <ErrorMessage message={error} />
                       <Pressable onPress={handleRequestOtp} disabled={resendCooldown > 0} hitSlop={8} style={styles.resendButton}>
                         <Text style={[styles.resendText, { color: resendCooldown ? colors.textMuted : colors.accent }]}>{resendCooldown ? `Resend code in ${resendCooldown}s` : "Resend code"}</Text>
                       </Pressable>
@@ -1023,6 +1027,12 @@ export function AuthScreen() {
 
         {footerButton ? (
           <View style={[styles.stickyFooter, { backgroundColor: colors.background, borderTopColor: colors.border }]}>
+            {/* Here so a failed sign-in is seen without scrolling, next to the button that was pressed. */}
+            {error ? (
+              <View style={styles.footerError}>
+                <ErrorMessage message={error} />
+              </View>
+            ) : null}
             <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
               <Pressable
                 onPressIn={handlePressIn}
@@ -1059,14 +1069,16 @@ function ErrorMessage({ message }: { message: string | null }) {
 const styles = StyleSheet.create({
   keyboardAvoidingView: { flex: 1 },
   scrollArea: { flex: 1 },
-  container: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 34 },
+  container: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 10, paddingBottom: 14 },
   stickyFooter: {
     paddingHorizontal: 24,
-    paddingTop: 14,
-    paddingBottom: 14,
+    paddingTop: 8,
+    paddingBottom: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   stickyFooterButton: { marginTop: 0 },
+  // errorRow already brings the space above; this is the space before the button.
+  footerError: { marginTop: -10, marginBottom: 8 },
   simpleHeader: {
     marginBottom: 22,
   },
@@ -1289,11 +1301,14 @@ const styles = StyleSheet.create({
   },
   quickLoginGrid: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 12,
   },
   quickLoginCard: {
     ...softCardShadow,
-    flex: 1,
+    // Two to a row, so the email stays readable.
+    flexBasis: "46%",
+    flexGrow: 1,
     borderRadius: 18,
     padding: 14,
     gap: 6,

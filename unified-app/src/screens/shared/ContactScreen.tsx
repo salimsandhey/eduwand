@@ -83,7 +83,6 @@ export function ContactScreen() {
           <View style={styles.heroIcon}>
             <Ionicons name="chatbubbles-outline" size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.heroTitle}>Contact Us</Text>
           <Text style={styles.heroSubtitle}>{page?.bodyMarkdown.trim() || "We're here to help."}</Text>
         </LinearGradient>
 
@@ -136,8 +135,7 @@ const styles = StyleSheet.create({
   heroGlowLarge: { position: "absolute", width: 150, height: 150, borderRadius: 75, right: -50, top: -60, backgroundColor: "#FFFFFF", opacity: 0.1 },
   heroGlowSmall: { position: "absolute", width: 64, height: 64, borderRadius: 32, left: -20, bottom: -24, backgroundColor: "#FFFFFF", opacity: 0.1 },
   heroIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", marginBottom: 14, zIndex: 2 },
-  heroTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", letterSpacing: -0.4, zIndex: 2 },
-  heroSubtitle: { marginTop: 8, color: "rgba(255,255,255,0.85)", fontSize: 13, lineHeight: 19, textAlign: "center", maxWidth: "88%", zIndex: 2 },
+  heroSubtitle: { color: "rgba(255,255,255,0.85)", fontSize: 13, lineHeight: 19, textAlign: "center", maxWidth: "88%", zIndex: 2 },
   loader: { marginTop: 20 },
   errorBox: { alignItems: "center", gap: 10, marginTop: 20, paddingHorizontal: 20 },
   errorText: { fontSize: 13, fontWeight: "500", textAlign: "center" },

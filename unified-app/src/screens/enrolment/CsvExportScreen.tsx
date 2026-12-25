@@ -134,7 +134,6 @@ export function CsvExportScreen() {
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         {}
         <View style={styles.titleSection}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>CSV Export</Text>
           <Text style={[styles.subtitle, { color: colors.textMuted }]}>
             Export active admissions and contacts database
           </Text>
@@ -283,8 +282,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
   titleSection: { marginBottom: 20 },
-  title: { fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
-  subtitle: { fontSize: 13, marginTop: 2, fontWeight: "500" },
+  subtitle: { fontSize: 13, fontWeight: "500" },
   runButton: { borderRadius: 10, height: 48, alignItems: "center", justifyContent: "center" },
   runButtonDisabled: { opacity: 0.6 },
   buttonInner: { flexDirection: "row", alignItems: "center", gap: 8 },

@@ -194,6 +194,7 @@ export async function authRoutes(app: FastifyInstance) {
         hasSeenOnboardingTour: true,
         hasDismissedProfilePrompt: true,
         hasSeenMascotWelcome: true,
+        hasSeenAiIntro: true,
         school: { select: { accountType: true, board: true } },
       },
     });

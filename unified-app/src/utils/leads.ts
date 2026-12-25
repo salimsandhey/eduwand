@@ -31,10 +31,10 @@ export const LOST_REASONS = [
   "Could not reach",
 ];
 
-export const INTEREST_LEVELS: { key: InterestLevel; label: string; emoji: string }[] = [
-  { key: "hot", label: "Hot", emoji: "🔥" },
-  { key: "warm", label: "Warm", emoji: "🙂" },
-  { key: "cold", label: "Cold", emoji: "❄️" },
+export const INTEREST_LEVELS: { key: InterestLevel; label: string; icon: "flame" | "sunny" | "snow"; color: string }[] = [
+  { key: "hot", label: "Hot", icon: "flame", color: "#E5484D" },
+  { key: "warm", label: "Warm", icon: "sunny", color: "#D9890B" },
+  { key: "cold", label: "Cold", icon: "snow", color: "#3B82F6" },
 ];
 
 export const SOURCE_OPTIONS = [

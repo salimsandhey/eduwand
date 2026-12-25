@@ -3,7 +3,7 @@ import { View, Text, Pressable, Image, StyleSheet, ActivityIndicator } from "rea
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
-import { AvatarSet, TEACHER_DEFAULT_AVATAR, avatarFillsFrame, avatarKeysFor, avatarSourceFor } from "../theme/avatars";
+import { AvatarSet, avatarFillsFrame, avatarKeysFor, avatarSourceFor, silhouetteFor } from "../theme/avatars";
 
 export type PickedPhoto =
   | { type: "none" }
@@ -14,8 +14,8 @@ export type PickedPhoto =
 interface ProfilePhotoPickerProps {
   value: PickedPhoto;
   onChange: (value: PickedPhoto) => void;
-  // Which preset avatars to offer - "teacher" for a teacher's own profile,
-  // "default" everywhere else (other roles, enquiry/lead photos).
+  // Which preset avatars to offer: the role's own set for a profile, "student"
+  // for a lead's photo, "default" for roles without artwork of their own.
   avatarSet?: AvatarSet;
 }
 
@@ -28,7 +28,7 @@ export function ProfilePhotoPicker({ value, onChange, avatarSet = "default" }: P
   // shown across the app; the default set keeps the plain person icon.
   const pickedAvatarSource =
     (value.type === "avatar" ? avatarSourceFor(value.avatarKey, avatarSet) : null) ??
-    (avatarSet !== "default" ? TEACHER_DEFAULT_AVATAR : null);
+    (avatarSet !== "default" ? silhouetteFor(avatarSet) : null);
   const [isPicking, setIsPicking] = useState(false);
   const [permissionError, setPermissionError] = useState<string | null>(null);
 

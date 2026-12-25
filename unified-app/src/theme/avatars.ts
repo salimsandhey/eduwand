@@ -1,11 +1,11 @@
 import { ImageSourcePropType } from "react-native";
 
-// Three preset sets: teachers and students each pick from their own
+// Four preset sets: teachers, students and counsellors each pick from their own
 // illustrated set, every other role (and enquiry/lead photos) still uses the
 // original "default" line icons until those get their own redesign. Keys are
 // validated per role on the backend too (backend/src/routes/auth-me.ts) -
 // keep both lists in sync.
-export type AvatarSet = "default" | "teacher" | "student";
+export type AvatarSet = "default" | "teacher" | "student" | "counsellor";
 
 export const AVATAR_KEYS = [
   "avatar-01",
@@ -125,6 +125,38 @@ export const STUDENT_AVATAR_SOURCE_BY_KEY: Record<string, ImageSourcePropType> =
   "student-avatar-20": require("../../assets/avatars/student/student-avatar-20.png"),
 };
 
+export const COUNSELLOR_AVATAR_KEYS = [
+  "counsellor-avatar-01",
+  "counsellor-avatar-02",
+  "counsellor-avatar-03",
+  "counsellor-avatar-04",
+  "counsellor-avatar-05",
+  "counsellor-avatar-06",
+  "counsellor-avatar-07",
+  "counsellor-avatar-08",
+  "counsellor-avatar-09",
+  "counsellor-avatar-10",
+  "counsellor-avatar-11",
+  "counsellor-avatar-12",
+] as const;
+
+export const COUNSELLOR_AVATAR_SOURCE_BY_KEY: Record<string, ImageSourcePropType> = {
+  "counsellor-avatar-01": require("../../assets/avatars/counsellor/counsellor-avatar-01.png"),
+  "counsellor-avatar-02": require("../../assets/avatars/counsellor/counsellor-avatar-02.png"),
+  "counsellor-avatar-03": require("../../assets/avatars/counsellor/counsellor-avatar-03.png"),
+  "counsellor-avatar-04": require("../../assets/avatars/counsellor/counsellor-avatar-04.png"),
+  "counsellor-avatar-05": require("../../assets/avatars/counsellor/counsellor-avatar-05.png"),
+  "counsellor-avatar-06": require("../../assets/avatars/counsellor/counsellor-avatar-06.png"),
+  "counsellor-avatar-07": require("../../assets/avatars/counsellor/counsellor-avatar-07.png"),
+  "counsellor-avatar-08": require("../../assets/avatars/counsellor/counsellor-avatar-08.png"),
+  "counsellor-avatar-09": require("../../assets/avatars/counsellor/counsellor-avatar-09.png"),
+  "counsellor-avatar-10": require("../../assets/avatars/counsellor/counsellor-avatar-10.png"),
+  "counsellor-avatar-11": require("../../assets/avatars/counsellor/counsellor-avatar-11.png"),
+  "counsellor-avatar-12": require("../../assets/avatars/counsellor/counsellor-avatar-12.png"),
+};
+
+export const COUNSELLOR_DEFAULT_AVATAR: ImageSourcePropType = require("../../assets/avatars/counsellor/counsellor-avatar-default.png");
+
 // Shown for a teacher or student who hasn't uploaded a photo or picked an
 // avatar (new account, or after "Remove photo") - a neutral placeholder, not
 // a random pick from the set. Not one of the set keys, so it can't be "chosen".
@@ -134,11 +166,13 @@ const SETS: Record<AvatarSet, { keys: readonly string[]; sources: Record<string,
   default: { keys: AVATAR_KEYS, sources: AVATAR_SOURCE_BY_KEY },
   teacher: { keys: TEACHER_AVATAR_KEYS, sources: TEACHER_AVATAR_SOURCE_BY_KEY },
   student: { keys: STUDENT_AVATAR_KEYS, sources: STUDENT_AVATAR_SOURCE_BY_KEY },
+  counsellor: { keys: COUNSELLOR_AVATAR_KEYS, sources: COUNSELLOR_AVATAR_SOURCE_BY_KEY },
 };
 
 export function avatarSetForRole(role?: string | null): AvatarSet {
   if (role === "teacher") return "teacher";
   if (role === "student") return "student";
+  if (role === "counsellor") return "counsellor";
   return "default";
 }
 
@@ -152,7 +186,7 @@ export function avatarSourceFor(key: string | null | undefined, set: AvatarSet):
   return key ? SETS[set].sources[key] ?? null : null;
 }
 
-// The teacher and student sets are full-bleed circular artwork (transparent
+// The teacher, student and counsellor sets are full-bleed circular artwork (transparent
 // corners), drawn edge to edge like a photo; the default set is small line
 // icons drawn "contain" inside a padded frame.
 export function avatarFillsFrame(set: AvatarSet): boolean {
@@ -171,11 +205,16 @@ export function getAvatarSource(seed: string, set: AvatarSet = "default"): Image
   return sources[keys[hash % keys.length]];
 }
 
-// What a user with no photo and no picked avatar sees: teachers and students
-// get the fixed default placeholder; other roles keep the stable auto-pick
+// The fixed placeholder for a set with illustrated artwork.
+export function silhouetteFor(set: AvatarSet): ImageSourcePropType {
+  return set === "counsellor" ? COUNSELLOR_DEFAULT_AVATAR : TEACHER_DEFAULT_AVATAR;
+}
+
+// What a user with no photo and no picked avatar sees: teachers, students and
+// counsellors get a fixed default placeholder; other roles keep the stable auto-pick
 // seeded on the user id until their set is redesigned too.
 export function defaultUserImageSource(set: AvatarSet, seed: string): ImageSourcePropType {
-  return usesDefaultSilhouette(set) ? TEACHER_DEFAULT_AVATAR : getAvatarSource(seed, set);
+  return usesDefaultSilhouette(set) ? silhouetteFor(set) : getAvatarSource(seed, set);
 }
 
 // Any student's picture, wherever they appear (their own screens, teacher
@@ -218,6 +257,7 @@ export function resolveEnquiryImageSource(params: {
   photoUrl?: string | null;
 }): ImageSourcePropType {
   if (params.photoUrl) return { uri: params.photoUrl };
-  if (params.avatarKey && AVATAR_SOURCE_BY_KEY[params.avatarKey]) return AVATAR_SOURCE_BY_KEY[params.avatarKey];
-  return getAvatarSource(params.id || params.contactName);
+  // A lead is a child, shown exactly like a student: the avatar someone chose,
+  // else the placeholder. Never an automatic pick.
+  return avatarSourceFor(params.avatarKey, "student") ?? TEACHER_DEFAULT_AVATAR;
 }

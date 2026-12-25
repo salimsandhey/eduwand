@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
+import { LogoutConfirm } from "../../components/LogoutConfirm";
 import { formatEnumLabel } from "../../utils/text";
 
 export function NoAccessScreen() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   const { colors, cardShadow, pressedOpacity } = useTheme();
 
   return (
@@ -28,11 +31,12 @@ export function NoAccessScreen() {
 
       <Pressable
         style={({ pressed }) => [styles.logoutButton, { backgroundColor: colors.accent }, cardShadow, pressed && { opacity: pressedOpacity }]}
-        onPress={logout}
+        onPress={() => setConfirmingLogout(true)}
         accessibilityRole="button"
       >
         <Text style={[styles.logoutButtonText, { color: colors.accentOn }]}>Log out</Text>
       </Pressable>
+      <LogoutConfirm visible={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </Screen>
   );
 }

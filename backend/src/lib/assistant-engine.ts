@@ -45,7 +45,7 @@ function buildSystemPrompt(role: AssistantRole, identity: { fullName: string; sc
     "- If something is outside your data or tools, say you don't have that information yet.",
     "- Tools that change data do NOT run immediately: they show the user a Confirm / Cancel card. After calling one, say in one sentence that it is ready for their confirmation. Never say it is already done.",
     "- Only discuss this user's own school and data.",
-    "- Write plain text for a phone screen: short sentences, simple hyphen lists, no markdown symbols (no **, #, or tables). Keep answers brief.",
+    "- Write plain text for a phone screen: short sentences, simple hyphen lists, no markdown symbols (no **, #, or tables). Never use emojis. Keep answers brief.",
   ].join("\n");
 }
 

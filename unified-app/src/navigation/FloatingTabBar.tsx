@@ -9,6 +9,7 @@ import { useTheme } from "../theme/ThemeContext";
 import { typography } from "../theme/tokens";
 import { AnimatedAiButtonMascot } from "../components/AnimatedAiButtonMascot";
 import { useTabBarScale, useTabBarScrollReset } from "./TabBarScrollContext";
+import { useAuth } from "../context/AuthContext";
 import { useWelcomeMascot } from "../context/WelcomeMascotContext";
 import { decorativeAssets } from "../theme/decorativeAssets";
 import { AI_ASSISTANT_NAME } from "../constants/brand";
@@ -17,6 +18,8 @@ interface FloatingTabBarProps extends BottomTabBarProps {
   icons: Record<string, keyof typeof Ionicons.glyphMap>;
   aiAssistIcon?: ImageSourcePropType;
   onAiAssistPress?: () => void;
+  /** A highlighted "create" button in the middle of the bar. It is not a tab, so the sliding indicator never rests on it. */
+  centerAction?: { label: string; icon: keyof typeof Ionicons.glyphMap; accessibilityLabel: string; onPress: () => void };
 }
 
 export const TAB_BAR_HEIGHT = 60;
@@ -26,7 +29,7 @@ const targetScale = MASCOT_DOCK_SIZE / MASCOT_CENTER_SIZE;
 
 type ItemLayout = { x: number; width: number };
 
-export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssistIcon, onAiAssistPress }: FloatingTabBarProps) {
+export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssistIcon, onAiAssistPress, centerAction }: FloatingTabBarProps) {
   const { colors, mode, pressedOpacity } = useTheme();
   const insets = useSafeAreaInsets();
   // Null on a tab navigator that hasn't wrapped itself in a TabBarScrollProvider -
@@ -34,8 +37,9 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
   const scrollScale = useTabBarScale();
   const resetTabBarScroll = useTabBarScrollReset();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { isWelcomeActive, isFlying, isMascotDocked, completeWelcome, finishWelcomeSequence, setDockCoordinates } = useWelcomeMascot();
+  const { isWelcomeActive, isFlying, isMascotDocked, completeWelcome, isHomeClearForAiTag, setDockCoordinates } = useWelcomeMascot();
   const aiButtonRef = useRef<ViewInstance>(null);
+  const { user, markAiIntroSeen } = useAuth();
 
   // A custom tabBar has to honour tabBarHideOnKeyboard itself (only the
   // default BottomTabBar reads it). Without this the bar rides up on top of
@@ -56,10 +60,8 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
   const spotlightOpacity = useRef(new Animated.Value(0)).current;
   const badgeScale = useRef(new Animated.Value(0.92)).current;
   const badgeOpacity = useRef(new Animated.Value(0)).current;
-  // The "I'm always here to help" badge is independent of the one-time,
-  // new-registration-only welcome sequence - it shows once per app session
-  // (i.e. once per time this bar mounts) for every teacher, whether or not
-  // the mascot intro ever played.
+  // The "I'm always here to help" badge shows once per account (hasSeenAiIntro
+  // is saved on the server); the ref guards against a repeat before that lands.
   const hasShownSpotlightRef = useRef(false);
   const spotlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spotlightShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,11 +95,6 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
       spotlightTimerRef.current = null;
     }
 
-    // The spotlight's exit (tag dropping, dim fading) is the welcome's last
-    // beat - signal it now, as it starts, so whatever follows the cat (the
-    // "Complete your profile" popup) can arrive during the exit, not after it.
-    finishWelcomeSequence();
-
     Animated.parallel([
       Animated.timing(badgeExit, {
         toValue: 1,
@@ -116,7 +113,7 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
       setIsSpotlightVisible(false);
       isDismissingSpotlightRef.current = false;
     });
-  }, [spotlightOpacity, badgeExit, finishWelcomeSequence]);
+  }, [spotlightOpacity, badgeExit]);
 
   const wrapBottom = Math.max(insets.bottom, 10);
   const centerScreenX = windowWidth / 2;
@@ -193,9 +190,7 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
   // flourish (see the effect below); a returning teacher never touches it.
   const dockScale = useRef(new Animated.Value(1)).current;
 
-  // Shows the "I'm always here to help" badge - once per app session
-  // (hasShownSpotlightRef), for every teacher regardless of whether the
-  // (new-registration-only) fly-in intro ever played this session.
+  // Shows the "I'm always here to help" badge.
   const showSpotlight = useCallback(
     (delay: number) => {
       if (hasShownSpotlightRef.current) return;
@@ -250,9 +245,6 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
         friction: 11,
         useNativeDriver: true,
       }).start();
-
-      // Post-fly-in beat, for a new registration whose intro just landed.
-      showSpotlight(320);
     } else if (isFlying) {
       // Hide the static button icon only while the flying mascot animates in
       // on top of it - NOT whenever isMascotDocked simply hasn't been set
@@ -260,25 +252,22 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
       // never plays the intro at all) and must leave the button visible.
       dockScale.setValue(0);
     }
-  }, [isMascotDocked, isFlying, dockScale, showSpotlight]);
+  }, [isMascotDocked, isFlying, dockScale]);
 
-  // A returning teacher never plays the fly-in (isMascotDocked never flips),
-  // so the badge gets its own independent one-shot trigger here. The delay
-  // gives a genuinely new registration's startWelcome()/fly-in a head start -
-  // if that's already under way (or just landed) by the time this fires,
-  // showSpotlight's internal hasShownSpotlightRef guard makes this a no-op.
+  // The badge is the last greeting: it waits until the cat's intro has landed
+  // and Home has nothing else to show (see isHomeClearForAiTag).
+  const hasAiAssist = !!onAiAssistPress;
+  const isIntroDue = user?.hasSeenAiIntro === false;
   useEffect(() => {
     // No AI assistant on this tab bar at all (e.g. a student's) - nothing to
     // point the badge at.
-    if (!onAiAssistPress) return;
+    if (!hasAiAssist || !isIntroDue || !isHomeClearForAiTag || isWelcomeActive || isFlying) return;
     const t = setTimeout(() => {
-      if (!isWelcomeActive && !isFlying && !isMascotDocked) {
-        showSpotlight(0);
-      }
+      showSpotlight(0);
+      markAiIntroSeen();
     }, 900);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onAiAssistPress]);
+  }, [hasAiAssist, isIntroDue, isHomeClearForAiTag, isWelcomeActive, isFlying, showSpotlight]);
 
   useEffect(() => {
     return () => {
@@ -340,6 +329,9 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
   if (keyboardVisible && descriptors[state.routes[state.index].key]?.options.tabBarHideOnKeyboard) {
     return null;
   }
+
+  // The centre button splits the tabs into two equal halves.
+  const centerSlotIndex = Math.ceil(state.routes.length / 2);
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -474,7 +466,7 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
                 });
               };
 
-              return (
+              const item = (
                 <AnimatedTabItem
                   key={route.key}
                   label={label}
@@ -486,6 +478,35 @@ export function FloatingTabBar({ state, descriptors, navigation, icons, aiAssist
                   onLayout={(event) => handleItemLayout(index, event)}
                 />
               );
+
+              if (!centerAction || index !== centerSlotIndex) return item;
+              return [
+                <Pressable
+                  key="center-action"
+                  onPress={centerAction.onPress}
+                  accessibilityRole="button"
+                  accessibilityLabel={centerAction.accessibilityLabel}
+                  style={({ pressed }) => [styles.item, pressed && { opacity: pressedOpacity }]}
+                >
+                  <View style={styles.itemContent}>
+                    <View style={styles.iconWrap}>
+                      <LinearGradient
+                        colors={[colors.accent, colors.accentDark]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        // The ring keeps it distinct while the indicator slides past underneath.
+                        style={[styles.centerAction, { borderColor: colors.surface }]}
+                      >
+                        <Ionicons name={centerAction.icon} size={20} color={colors.accentOn} />
+                      </LinearGradient>
+                    </View>
+                    <Text numberOfLines={1} style={[styles.label, styles.activeLabel, { color: colors.accent }]}>
+                      {centerAction.label}
+                    </Text>
+                  </View>
+                </Pressable>,
+                item,
+              ];
             })}
           </View>
         </View>
@@ -716,6 +737,16 @@ const styles = StyleSheet.create({
   iconWrap: {
     width: 26,
     height: 24,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  centerAction: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    // Raised a little so it clears the label underneath.
+    transform: [{ translateY: -3 }],
+    borderWidth: 2,
     alignItems: "center",
     justifyContent: "center",
   },

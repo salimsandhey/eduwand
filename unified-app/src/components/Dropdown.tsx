@@ -30,7 +30,8 @@ interface DropdownProps {
   onSelect: (key: string) => void;
   triggerLabel: string;
   triggerIcon?: keyof typeof Ionicons.glyphMap;
-  variant?: "field" | "plain";
+  /** "input" sits among form text fields: same box, with the chosen name's initial. */
+  variant?: "field" | "plain" | "input";
   /** This dropdown's signature colour — every dropdown gets its own so they read as distinct controls, not identical grey boxes. */
   hue: string;
   /** Fills the trigger solid with `hue` to signal a non-default value is applied. */
@@ -142,7 +143,32 @@ export function Dropdown({
   return (
     <>
       <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-        {isField ? (
+        {variant === "input" ? (
+          <Pressable
+            onPress={() => setOpen(true)}
+            onPressIn={pressIn}
+            onPressOut={pressOut}
+            style={({ pressed }) => [
+              styles.trigger,
+              styles.triggerInput,
+              { backgroundColor: colors.surfaceRaised, borderColor: open ? hue : colors.border },
+              pressed && { opacity: pressedOpacity },
+              style,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={`${title}: ${triggerLabel}`}
+          >
+            <View style={[styles.initial, { backgroundColor: colors.accentSoft }]}>
+              <Text style={[styles.initialText, { color: hue }]}>{triggerLabel.trim().charAt(0).toUpperCase()}</Text>
+            </View>
+            <Text style={[styles.triggerTextInput, { color: colors.textPrimary }]} numberOfLines={1}>
+              {triggerLabel}
+            </Text>
+            <Animated.View style={{ transform: [{ rotate: chevronRotate }] }}>
+              <Ionicons name="chevron-down" size={18} color={hue} />
+            </Animated.View>
+          </Pressable>
+        ) : isField ? (
           <View style={styles.fieldWrap}>
             <View style={[styles.floatingLabel, { backgroundColor: colors.background, borderColor: hue + "55" }]}>
               <Text style={[styles.floatingLabelText, { color: hue }]} numberOfLines={1}>
@@ -354,6 +380,27 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+  },
+  triggerInput: {
+    height: 48,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  initial: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  initialText: {
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  triggerTextInput: {
+    flex: 1,
+    fontSize: 15,
   },
   triggerPlain: {
     borderRadius: 999,

@@ -28,5 +28,6 @@ export async function loadStudentMe(studentId: string) {
     hasSeenOnboardingTour: true,
     hasDismissedProfilePrompt: true,
     hasSeenMascotWelcome: true,
+    hasSeenAiIntro: true,
   };
 }

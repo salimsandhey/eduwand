@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
@@ -9,6 +9,7 @@ import { RootStackParamList, StudentTabParamList } from "../../navigation/types"
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
+import { LogoutConfirm } from "../../components/LogoutConfirm";
 import { SheetModal } from "../../components/SheetModal";
 import { StudentAvatar } from "../../components/StudentAvatar";
 import { ProfileHeroCard } from "../../components/ProfileHeroCard";
@@ -32,7 +33,7 @@ function formatDate(value: string | undefined) {
 // removed back to the default silhouette. Then the pages every account
 // needs, and log out.
 export function StudentProfileScreen({ navigation }: Props) {
-  const { user, accessToken, logout, uploadProfilePhoto, setProfileAvatar, removeProfilePhoto } = useAuth();
+  const { user, accessToken, uploadProfilePhoto, setProfileAvatar, removeProfilePhoto } = useAuth();
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const tabBarClearance = useTabBarClearance();
   const handleTabBarScroll = useTabBarScrollHandler();
@@ -41,6 +42,7 @@ export function StudentProfileScreen({ navigation }: Props) {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
   const [photoErr, setPhotoErr] = useState<string | null>(null);
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
 
   const photoValue = useMemo<PickedPhoto>(() => {
     if (user?.photoMimeType && accessToken) {
@@ -76,13 +78,6 @@ export function StudentProfileScreen({ navigation }: Props) {
       api.getStudentProfile(accessToken).then(setProfile).catch(() => {});
     }, [accessToken])
   );
-
-  function confirmLogout() {
-    Alert.alert("Log out?", "You'll need your phone number and a new code to sign back in.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Log out", style: "destructive", onPress: logout },
-    ]);
-  }
 
   const fullName = capitalizeFirst(profile?.fullName ?? user?.fullName ?? "Student");
   const classLabel = profile ? `${capitalizeFirst(profile.classSection.className)} ${capitalizeFirst(profile.classSection.sectionName)}` : null;
@@ -183,7 +178,7 @@ export function StudentProfileScreen({ navigation }: Props) {
         </View>
 
         <Pressable
-          onPress={confirmLogout}
+          onPress={() => setConfirmingLogout(true)}
           style={({ pressed }) => [styles.card, styles.logout, { backgroundColor: colors.surface }, cardShadow, pressed && { opacity: pressedOpacity }]}
           accessibilityRole="button"
         >
@@ -197,6 +192,8 @@ export function StudentProfileScreen({ navigation }: Props) {
           <ProfilePhotoPicker value={photoValue} onChange={handlePhotoChange} avatarSet="student" />
         </ScrollView>
       </SheetModal>
+
+      <LogoutConfirm visible={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </Screen>
   );
 }

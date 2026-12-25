@@ -10,6 +10,7 @@ import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
 import { DatePicker } from "../../components/DatePicker";
 import { ProfilePhotoPicker, PickedPhoto } from "../../components/ProfilePhotoPicker";
+import { avatarSourceFor } from "../../theme/avatars";
 import { FieldError } from "../../components/FieldError";
 import { useFormErrors } from "../../hooks/useForm";
 import { rules, phoneInput } from "../../utils/validation";
@@ -84,7 +85,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
           setStudentDateOfBirth(enquiry.studentDateOfBirth?.slice(0, 10) ?? "");
           setGuardianRelation(enquiry.guardianRelation ?? null);
           setGuardianRelationOther(enquiry.guardianRelationOther ?? "");
-          if (enquiry.avatarKey) {
+          if (enquiry.avatarKey && avatarSourceFor(enquiry.avatarKey, "student")) {
             setPhotoPick({ type: "avatar", avatarKey: enquiry.avatarKey });
           } else if (enquiry.photoMimeType) {
             setPhotoPick({ type: "remote", uri: api.enquiryPhotoUrl(accessToken, enquiryId) });
@@ -175,7 +176,7 @@ export function EditEnquiryScreen({ route, navigation }: Props) {
       <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
           <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Profile photo (optional)</Text>
-          <ProfilePhotoPicker value={photoPick} onChange={setPhotoPick} />
+          <ProfilePhotoPicker value={photoPick} onChange={setPhotoPick} avatarSet="student" />
         </View>
 
         <View style={[styles.card, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>

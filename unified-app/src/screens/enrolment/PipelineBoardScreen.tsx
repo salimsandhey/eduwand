@@ -1,207 +1,135 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  RefreshControl,
-  Image,
-  ImageSourcePropType,
-  Alert,
-  Animated,
-} from "react-native";
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { RootStackParamList } from "../../navigation/types";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
-import { getStatusColor } from "../../theme/statusColors";
+import { Dropdown } from "../../components/Dropdown";
+import { EdgeFadeScroll } from "../../components/EdgeFadeScroll";
+import { LeadRow } from "../../components/leads/LeadRow";
+import { LogCallSheet } from "../../components/leads/LogCallSheet";
+import { useKeyboardOverlap } from "../../hooks/useKeyboardOverlap";
 import { usePipelineStages } from "../../hooks/usePipelineStages";
-import { api, Enquiry, EnquiryStatus } from "../../api/client";
+import { api, Enquiry } from "../../api/client";
+import { decorativeAssets } from "../../theme/decorativeAssets";
 import { softCardShadow } from "../../theme/tokens";
+import { todayBounds } from "../../utils/leads";
+import { describeError } from "../../utils/errorMessage";
+import { capitalizeFirst } from "../../utils/text";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Pipeline">;
+type Due = "all" | "late" | "today" | "upcoming";
 
-const AVATAR_SOURCES: ImageSourcePropType[] = [
-  require("../../../assets/avatars/avatar-01.png"),
-  require("../../../assets/avatars/avatar-02.png"),
-  require("../../../assets/avatars/avatar-03.png"),
-  require("../../../assets/avatars/avatar-04.png"),
-  require("../../../assets/avatars/avatar-05.png"),
-  require("../../../assets/avatars/avatar-06.png"),
-  require("../../../assets/avatars/avatar-07.png"),
-  require("../../../assets/avatars/avatar-08.png"),
-  require("../../../assets/avatars/avatar-09.png"),
-  require("../../../assets/avatars/avatar-10.png"),
+const PAGE_SIZE = 30;
+const DUE_TABS: { key: Due; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "late", label: "Late" },
+  { key: "today", label: "Today" },
+  { key: "upcoming", label: "Upcoming" },
 ];
 
-function getAvatarSource(seed: string) {
-  const hash = seed.split("").reduce((total, char) => total + char.charCodeAt(0), 0);
-  return AVATAR_SOURCES[hash % AVATAR_SOURCES.length];
-}
+// Each stage's picture and card colour, so it is recognised before it is read.
+const STAGE_LOOK: Record<string, { art: number; tint: string }> = {
+  new: { art: decorativeAssets.idCard, tint: "#F8EAF4" },
+  contacted: { art: decorativeAssets.paperPlane, tint: "#FFF3D9" },
+  visit_scheduled: { art: decorativeAssets.classBooks, tint: "#E3F8F6" },
+  application: { art: decorativeAssets.classNotebook, tint: "#F4F1E8" },
+  admitted: { art: decorativeAssets.badgeRibbon, tint: "#FFE9EE" },
+  enrolled: { art: decorativeAssets.cap, tint: "#EFE9FB" },
+  lost: { art: decorativeAssets.classBookmark, tint: "#F1EEEC" },
+};
+// For a stage a school added itself.
+const FALLBACK_LOOK = { art: decorativeAssets.starburst, tint: "#F7F5F1" };
 
-function formatSource(value: string) {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
+const format = (n: number) => n.toLocaleString("en-IN");
 
-function formatStageKey(value: string) {
-  return value.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function timeAgo(value: string) {
-  const diffMs = Date.now() - new Date(value).getTime();
-  const min = Math.floor(diffMs / 60000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min} min ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} hr ago`;
-  const day = Math.floor(hr / 24);
-  return `${day}d ago`;
-}
-
-function stageIconFor(key: string): keyof typeof Ionicons.glyphMap {
-  if (key.includes("visit")) return "calendar-outline";
-  if (key.includes("application")) return "document-text-outline";
-  if (key.includes("admit") || key.includes("enrol")) return "checkmark-circle-outline";
-  if (key.includes("lost")) return "close-circle-outline";
-  if (key.includes("contact")) return "call-outline";
-  return "person-outline";
-}
-
-function StatCell({
-  icon,
-  tint,
-  value,
-  label,
-  percent,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  tint: string;
-  value: number;
-  label: string;
-  percent: number;
-}) {
-  return (
-    <View style={[styles.statCell, { backgroundColor: tint }]}>
-      <View style={styles.statCellTopRow}>
-        <View style={styles.statIconChip}>
-          <Ionicons name={icon} size={13} color={tint} />
-        </View>
-        <Text style={styles.statPercentText} numberOfLines={1}>
-          {percent}%
-        </Text>
-      </View>
-      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-        {value}
-      </Text>
-      <Text style={styles.statLabel} numberOfLines={1}>
-        {label}
-      </Text>
-      <View style={styles.statProgressTrack}>
-        <View style={[styles.statProgressFill, { width: `${percent}%` }]} />
-      </View>
-    </View>
-  );
-}
-
-function LeadCard({
-  item,
-  colors,
-  cardShadow,
-  pressedOpacity,
-  onPress,
-}: {
-  item: Enquiry;
-  colors: ReturnType<typeof useTheme>["colors"];
-  cardShadow: ReturnType<typeof useTheme>["cardShadow"];
-  pressedOpacity: number;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.leadCard,
-        { backgroundColor: colors.surface, borderWidth: 0 },
-        cardShadow,
-        pressed && { opacity: pressedOpacity },
-      ]}
-      accessibilityRole="button"
-    >
-      <View style={styles.leadTop}>
-        <View style={[styles.leadAvatar, { backgroundColor: colors.surfaceRaised, borderColor: colors.accent }]}>
-          <Image source={getAvatarSource(item.id)} style={styles.leadAvatarImage} resizeMode="contain" />
-        </View>
-        <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-      </View>
-      <Text style={[styles.leadName, { color: colors.textPrimary }]} numberOfLines={1}>
-        {item.studentName || item.contactName}
-      </Text>
-      <Text style={[styles.leadMeta, { color: colors.textMuted }]} numberOfLines={1}>
-        {item.gradeInterest || "Grade not set"}
-      </Text>
-      <Text style={styles.leadSource} numberOfLines={1}>
-        <Text style={{ color: colors.textMuted }}>Source: </Text>
-        <Text style={{ color: colors.textPrimary, fontWeight: "700" }}>{formatSource(item.source)}</Text>
-      </Text>
-      <View style={[styles.leadTimePill, { backgroundColor: colors.accentSoft }]}>
-        <Ionicons name="time-outline" size={12} color={colors.accent} />
-        <Text style={[styles.leadTimeText, { color: colors.accent }]}>{timeAgo(item.updatedAt)}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
+/**
+ * The admission journey, one stage at a time: pick a stage card, then
+ * narrow it (late / today, my leads, class, search). The list loads in pages,
+ * so it works the same with ten families or ten thousand.
+ */
 export function PipelineBoardScreen({ navigation }: Props) {
-  const { accessToken } = useAuth();
-  const { colors, mode, cardShadow, pressedOpacity } = useTheme();
+  const { accessToken, user } = useAuth();
+  const { colors, pressedOpacity } = useTheme();
   const { stages } = usePipelineStages();
-  const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
-  const [activeStage, setActiveStage] = useState<EnquiryStatus | "all">("all");
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardOverlap({ bottomInset: insets.bottom });
+
+  const [stageKey, setStageKey] = useState<string | null>(null);
+  const [due, setDue] = useState<Due>("all");
+  const [mineOnly, setMineOnly] = useState(false);
+  const [grade, setGrade] = useState("");
+  const [grades, setGrades] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+
+  const [items, setItems] = useState<Enquiry[]>([]);
+  const [stageCounts, setStageCounts] = useState<Record<string, number>>({});
+  const [dueCounts, setDueCounts] = useState<Record<string, number>>({});
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const liveDotPulse = useRef(new Animated.Value(0)).current;
-  const fabScale = useRef(new Animated.Value(1)).current;
+  const [callLead, setCallLead] = useState<Enquiry | null>(null);
+  const requestId = useRef(0);
 
-  const handleFabPressIn = () => {
-    Animated.spring(fabScale, { toValue: 0.94, useNativeDriver: true }).start();
-  };
-
-  const handleFabPressOut = () => {
-    Animated.spring(fabScale, { toValue: 1, useNativeDriver: true }).start();
-  };
+  const stage = stages.find((s) => s.key === stageKey) ?? stages[0];
+  const isClosedStage = stage?.key === "lost" || stage?.key === "enrolled";
+  const activeDue: Due = isClosedStage ? "all" : due;
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(liveDotPulse, { toValue: 1, duration: 900, useNativeDriver: true }),
-        Animated.timing(liveDotPulse, { toValue: 0, duration: 900, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [liveDotPulse]);
-  const liveDotOpacity = liveDotPulse.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] });
+    const timer = setTimeout(() => setSearch(query.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    api
+      .listClassSections(accessToken)
+      .then((sections) => setGrades([...new Set(sections.map((s) => s.className))]))
+      .catch(() => undefined);
+  }, [accessToken]);
+
+  const params = useMemo(
+    () => ({
+      status: stage?.key,
+      due: activeDue === "all" ? undefined : activeDue,
+      ownerUserId: mineOnly ? user?.id : undefined,
+      gradeInterest: grade || undefined,
+      q: search || undefined,
+      sort: isClosedStage ? undefined : ("due" as const),
+      pageSize: String(PAGE_SIZE),
+    }),
+    [stage?.key, activeDue, mineOnly, user?.id, grade, search, isClosedStage]
+  );
 
   const load = useCallback(async () => {
-    if (!accessToken) return;
+    if (!accessToken || !params.status) return;
+    const id = ++requestId.current;
     setIsLoading(true);
     setError(null);
     try {
-      // The API caps a page at 100 - enough for one board view.
-      const res = await api.listEnquiries(accessToken, { pageSize: "100" });
-      setEnquiries(res.data ?? []);
+      const res = await api.listEnquiries(accessToken, { ...params, ...todayBounds(), page: "1" });
+      if (id !== requestId.current) return;
+      setItems(res.data ?? []);
+      setTotal((res.meta?.totalCount as number) ?? 0);
+      setStageCounts((res.meta?.stageCounts as Record<string, number>) ?? {});
+      setDueCounts((res.meta?.dueCounts as Record<string, number>) ?? {});
+      setPage(1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load pipeline");
+      if (id === requestId.current) {
+        setItems([]);
+        setError(describeError(err, "Couldn't load the pipeline"));
+      }
     } finally {
-      setIsLoading(false);
+      if (id === requestId.current) setIsLoading(false);
     }
-  }, [accessToken]);
+  }, [accessToken, params]);
 
   useFocusEffect(
     useCallback(() => {
@@ -209,594 +137,265 @@ export function PipelineBoardScreen({ navigation }: Props) {
     }, [load])
   );
 
-  useEffect(() => {
-    if (!stages.length) return;
-    if (activeStage !== "all" && !stages.find((stage) => stage.key === activeStage)) {
-      setActiveStage("all");
+  async function loadMore() {
+    if (!accessToken || isLoading || isLoadingMore || items.length >= total) return;
+    const id = requestId.current;
+    setIsLoadingMore(true);
+    try {
+      const res = await api.listEnquiries(accessToken, { ...params, ...todayBounds(), page: String(page + 1) });
+      // A filter changed while this page was on its way - drop it.
+      if (id !== requestId.current) return;
+      setItems((list) => [...list, ...(res.data ?? []).filter((e) => !list.some((x) => x.id === e.id))]);
+      setPage((p) => p + 1);
+    } catch {
+      // Keep what's shown; pulling down retries.
+    } finally {
+      setIsLoadingMore(false);
     }
-  }, [activeStage, stages]);
-
-  const stageCounts = useMemo(() => {
-    return stages.reduce<Record<string, number>>((acc, stage) => {
-      acc[stage.key] = enquiries.filter((enquiry) => enquiry.status === stage.key).length;
-      return acc;
-    }, {});
-  }, [enquiries, stages]);
-
-  const leadsByStage = useMemo(() => {
-    return stages.reduce<Record<string, Enquiry[]>>((acc, stage) => {
-      acc[stage.key] = enquiries
-        .filter((enquiry) => enquiry.status === stage.key)
-        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-      return acc;
-    }, {});
-  }, [enquiries, stages]);
-
-  const totalLeads = enquiries.length;
-  const newCount = stages[0] ? stageCounts[stages[0].key] ?? 0 : 0;
-  const visitCount = enquiries.filter((enquiry) => enquiry.status.includes("visit")).length;
-  const convertedStage = stages.find((stage) => stage.isConverted);
-  const convertedCount = convertedStage ? stageCounts[convertedStage.key] ?? 0 : 0;
-
-  const statPercents = useMemo(
-    () => ({
-      new: totalLeads ? Math.round((newCount / totalLeads) * 100) : 0,
-      visits: totalLeads ? Math.round((visitCount / totalLeads) * 100) : 0,
-      converted: totalLeads ? Math.round((convertedCount / totalLeads) * 100) : 0,
-    }),
-    [totalLeads, newCount, visitCount, convertedCount]
-  );
-
-  const filters: (EnquiryStatus | "all")[] = ["all", ...stages.map((stage) => stage.key)];
-  const labelFor = (key: EnquiryStatus | "all") =>
-    key === "all" ? "All stages" : stages.find((stage) => stage.key === key)?.label ?? formatStageKey(key);
-  const filterCount = (key: EnquiryStatus | "all") =>
-    key === "all" ? totalLeads : stageCounts[key] ?? 0;
-
-  const visibleStages = activeStage === "all" ? stages : stages.filter((stage) => stage.key === activeStage);
-
-  const showFunnelInfo = () =>
-    Alert.alert(
-      "Admissions funnel",
-      "Detailed funnel analytics are available to your school admin in the EduWand web dashboard."
-    );
-
-  if (isLoading && enquiries.length === 0) {
-    return (
-      <Screen style={styles.centered}>
-        <ActivityIndicator color={colors.accent} />
-      </Screen>
-    );
   }
 
-  return (
-    <Screen edges={["top", "bottom"]}>
-      <ScrollView
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={load} tintColor={colors.accent} />}
-      >
-        <View style={styles.header}>
-          <Pressable
-            style={({ pressed }) => [styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }, pressed && { opacity: pressedOpacity }]}
-            onPress={() => navigation.goBack()}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+  const allCount = stages.reduce((sum, s) => sum + (stageCounts[s.key] ?? 0), 0);
+  const joinedKey = stages.find((s) => s.isConverted)?.key;
+  const joined = joinedKey ? stageCounts[joinedKey] ?? 0 : 0;
+  const stageTotal = stage ? stageCounts[stage.key] ?? 0 : 0;
+  const filtered = activeDue !== "all" || mineOnly || !!grade || !!search;
+
+  const header = (
+    <View style={styles.listHeader}>
+      {/* One illustrated card per stage, in journey order. */}
+      <EdgeFadeScroll bleed={16} contentContainerStyle={styles.stageRail}>
+        {stages.map((s) => {
+          const selected = s.key === stage?.key;
+          const look = STAGE_LOOK[s.key] ?? FALLBACK_LOOK;
+          return (
+            <Pressable
+              key={s.key}
+              onPress={() => {
+                setStageKey(s.key);
+                setDue("all");
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${s.label}, ${stageCounts[s.key] ?? 0}`}
+              style={({ pressed }) => [
+                styles.stageCard,
+                { backgroundColor: selected ? colors.accent : look.tint },
+                pressed && { opacity: pressedOpacity },
+              ]}
+            >
+              {/* The picture sits on white when selected, so its plum lines stay visible. */}
+              {/* A background is always set: adding one later can square off the corners on Android. */}
+              <View collapsable={false} style={[styles.stageArtWrap, { backgroundColor: selected ? colors.surface : "transparent" }]}>
+                <Image source={look.art} style={[styles.stageArt, selected && styles.stageArtOn]} resizeMode="contain" />
+              </View>
+              <View>
+                <Text style={[styles.stageCount, { color: selected ? colors.accentOn : colors.textPrimary }]} numberOfLines={1}>
+                  {format(stageCounts[s.key] ?? 0)}
+                </Text>
+                <Text style={[styles.stageName, { color: selected ? colors.accentOn : colors.textMuted }]} numberOfLines={1}>
+                  {s.label}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </EdgeFadeScroll>
+
+      <View style={[styles.search, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+        <Ionicons name="search-outline" size={18} color={colors.textMuted} />
+        <TextInput
+          style={[styles.searchInput, { color: colors.textPrimary }]}
+          value={query}
+          onChangeText={setQuery}
+          placeholder={`Search in ${stage?.label ?? "this stage"}`}
+          placeholderTextColor={colors.textMuted}
+          returnKeyType="search"
+          autoCorrect={false}
+        />
+        {query ? (
+          <Pressable onPress={() => setQuery("")} hitSlop={8} accessibilityLabel="Clear search">
+            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
           </Pressable>
-          <View style={styles.headerText}>
-            <Text style={[styles.pageTitle, { color: colors.textPrimary }]}>Pipeline</Text>
-            <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
-              Track every lead across the admission journey
-            </Text>
-          </View>
-        </View>
+        ) : null}
+      </View>
 
-        <LinearGradient
-          colors={[colors.accent, colors.accentDark]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.statHero}
-        >
-          <View style={styles.statHeroGlow} pointerEvents="none" />
-          <View style={styles.statHeroGlowSecondary} pointerEvents="none" />
-
-          <View style={styles.statHeroTopRow}>
-            <Text style={styles.statHeroEyebrow}>Pipeline overview</Text>
-            <View style={styles.liveBadge}>
-              <Animated.View style={[styles.liveDot, { opacity: liveDotOpacity }]} />
-              <Text style={styles.liveBadgeText}>Live</Text>
-            </View>
-          </View>
-
-          <View style={styles.statHeroRow}>
-            <StatCell icon="people-outline" tint="#7359D9" value={totalLeads} label="Total leads" percent={100} />
-            <StatCell icon="trending-up-outline" tint="#3E8ED9" value={newCount} label="New" percent={statPercents.new} />
-            <StatCell icon="calendar-outline" tint="#E5A72D" value={visitCount} label="Visits" percent={statPercents.visits} />
-            <StatCell icon="ribbon-outline" tint="#2FA678" value={convertedCount} label="Converted" percent={statPercents.converted} />
-          </View>
-        </LinearGradient>
-
-        {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {filters.map((key) => {
-            const active = key === activeStage;
+      {!isClosedStage ? (
+        <View style={[styles.dueTabs, { borderBottomColor: colors.border }]}>
+          {DUE_TABS.map((tab) => {
+            const selected = activeDue === tab.key;
+            const count = tab.key === "all" ? stageTotal : dueCounts[tab.key] ?? 0;
+            const late = tab.key === "late" && count > 0;
             return (
               <Pressable
-                key={key}
-                onPress={() => setActiveStage(key)}
-                style={({ pressed }) => [
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.surface,
-                    borderColor: active ? colors.accent : colors.border,
-                  },
-                  pressed && { opacity: pressedOpacity },
-                ]}
+                key={tab.key}
+                onPress={() => setDue(tab.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${tab.label}, ${count}`}
+                style={[styles.dueTab, { borderBottomColor: selected ? colors.accent : "transparent" }]}
               >
-                <Text style={[styles.filterChipText, { color: active ? colors.accentOn : colors.textSecondary }]}>
-                  {labelFor(key)}
+                <Text style={[styles.dueLabel, { color: selected ? colors.accent : colors.textMuted }]} numberOfLines={1}>
+                  {tab.label}
                 </Text>
-                <View
-                  style={[
-                    styles.filterChipBadge,
-                    { backgroundColor: active ? "rgba(255,255,255,0.18)" : colors.backgroundMuted },
-                  ]}
-                >
-                  <Text style={[styles.filterChipBadgeText, { color: active ? colors.accentOn : colors.textMuted }]}>
-                    {filterCount(key)}
-                  </Text>
-                </View>
+                <Text style={[styles.dueCount, { color: late ? colors.danger : selected ? colors.accent : colors.textMuted }]} numberOfLines={1}>
+                  {format(count)}
+                </Text>
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
+      ) : null}
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.boardScroll}
-          contentContainerStyle={styles.boardContent}
-        >
-          {visibleStages.map((stage) => {
-            const leads = leadsByStage[stage.key] ?? [];
-            const ruleColor = getStatusColor(stage.key, mode).text;
-            return (
-              <View key={stage.key} style={[styles.column, { backgroundColor: colors.backgroundMuted }]}>
-                <View style={styles.columnHeader}>
-                  <Ionicons name={stageIconFor(stage.key)} size={16} color={colors.textSecondary} />
-                  <Text style={[styles.columnTitle, { color: colors.textPrimary }]} numberOfLines={1}>
-                    {stage.label}
-                  </Text>
-                  <View style={[styles.columnCount, { backgroundColor: colors.accentSoft }]}>
-                    <Text style={[styles.columnCountText, { color: colors.accent }]}>{stageCounts[stage.key] ?? 0}</Text>
-                  </View>
-                </View>
-                <View style={[styles.columnRule, { backgroundColor: ruleColor }]} />
-
-                <View style={styles.columnBody}>
-                  {leads.length === 0 ? (
-                    <Text style={[styles.columnEmpty, { color: colors.textMuted }]}>No leads in this stage yet</Text>
-                  ) : (
-                    leads.map((lead) => (
-                      <LeadCard
-                        key={lead.id}
-                        item={lead}
-                        colors={colors}
-                        cardShadow={cardShadow}
-                        pressedOpacity={pressedOpacity}
-                        onPress={() => navigation.navigate("EnquiryDetail", { enquiryId: lead.id })}
-                      />
-                    ))
-                  )}
-
-                  <Pressable
-                    onPress={() => navigation.navigate("NewEnquiryForm")}
-                    style={({ pressed }) => [styles.addLead, pressed && { opacity: pressedOpacity }]}
-                    accessibilityRole="button"
-                  >
-                    <Ionicons name="add" size={16} color={colors.accent} />
-                    <Text style={[styles.addLeadText, { color: colors.accent }]}>Add lead</Text>
-                  </Pressable>
-                </View>
-              </View>
-            );
-          })}
-        </ScrollView>
-
+      <View style={styles.filterRow}>
         <Pressable
-          onPress={showFunnelInfo}
-          style={({ pressed }) => [styles.infoCard, { backgroundColor: colors.accentSoft }, pressed && { opacity: pressedOpacity }]}
-          accessibilityRole="button"
+          onPress={() => setMineOnly((v) => !v)}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: mineOnly }}
+          style={({ pressed }) => [
+            styles.mine,
+            { backgroundColor: mineOnly ? colors.accentSoft : colors.surfaceRaised, borderColor: mineOnly ? colors.accent : colors.border },
+            pressed && { opacity: pressedOpacity },
+          ]}
         >
-          <View style={[styles.infoIcon, { backgroundColor: colors.surface }]}>
-            <Ionicons name="filter-outline" size={18} color={colors.accent} />
-          </View>
-          <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>Admissions funnel</Text>
-          <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-            Track how leads move through each stage of the admissions process.
-          </Text>
-          <View style={[styles.infoButton, { backgroundColor: colors.surface }]}>
-            <Ionicons name="stats-chart-outline" size={15} color={colors.accent} />
-            <Text style={[styles.infoButtonText, { color: colors.accent }]}>View funnel report</Text>
-            <Ionicons name="arrow-forward" size={14} color={colors.accent} />
-          </View>
+          <Ionicons name={mineOnly ? "person" : "person-outline"} size={14} color={mineOnly ? colors.accent : colors.textSecondary} />
+          <Text style={[styles.mineText, { color: mineOnly ? colors.accent : colors.textSecondary }]}>My leads</Text>
         </Pressable>
+        {grades.length > 0 ? (
+          <Dropdown
+            title="Class"
+            options={[{ key: "", label: "All classes" }, ...grades.map((g) => ({ key: g, label: capitalizeFirst(g) }))]}
+            selectedKey={grade}
+            onSelect={setGrade}
+            triggerLabel={grade ? capitalizeFirst(grade) : "All classes"}
+            hue={colors.accent}
+            active={!!grade}
+          />
+        ) : null}
+        <Text style={[styles.resultCount, { color: colors.textMuted }]} numberOfLines={1}>
+          {isLoading ? "" : `${format(total)} shown`}
+        </Text>
+      </View>
+    </View>
+  );
 
-        <View style={[styles.infoCard, { backgroundColor: colors.warning + "22" }]}>
-          <View style={[styles.infoIcon, { backgroundColor: colors.surface }]}>
-            <Ionicons name="bulb-outline" size={18} color={colors.warning} />
-          </View>
-          <Text style={[styles.infoTitle, { color: colors.textPrimary }]}>Drag and drop leads between stages</Text>
-          <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-            Keep your pipeline updated to get accurate reports.
+  return (
+    <Screen edges={["top", "bottom"]}>
+      <View style={styles.topBar}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          style={({ pressed }) => [styles.roundButton, { backgroundColor: colors.backgroundMuted }, pressed && { opacity: pressedOpacity }]}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.textPrimary} />
+        </Pressable>
+        <View style={styles.flex}>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Pipeline</Text>
+          <Text style={[styles.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+            {format(allCount)} {allCount === 1 ? "family" : "families"}
+            {allCount ? ` · ${Math.round((joined / allCount) * 100)}% joined` : ""}
           </Text>
         </View>
-      </ScrollView>
+      </View>
 
-      <Animated.View style={[styles.primaryFabWrap, { transform: [{ scale: fabScale }] }]}>
-        <Pressable
-          onPressIn={handleFabPressIn}
-          onPressOut={handleFabPressOut}
-          onPress={() => navigation.navigate("NewEnquiryForm")}
-          style={[styles.primaryFab, { backgroundColor: colors.accent }, cardShadow]}
-          accessibilityRole="button"
-          accessibilityLabel="Add lead"
-        >
-          <Ionicons name="add" size={26} color={colors.accentOn} />
-        </Pressable>
-      </Animated.View>
+      <View ref={keyboard.ref} collapsable={false} onLayout={keyboard.onLayout} style={[styles.flex, keyboard.keyboardVisible && { paddingBottom: keyboard.overlap }]}>
+        <FlatList
+          data={items}
+          keyExtractor={(item) => item.id}
+          ListHeaderComponent={header}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={isLoading && items.length > 0} onRefresh={load} tintColor={colors.accent} />}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.4}
+          renderItem={({ item }) => (
+            <LeadRow
+              lead={item}
+              showOwner={!mineOnly}
+              onPress={() => navigation.navigate("EnquiryDetail", { enquiryId: item.id })}
+              action={item.status !== "lost" && item.status !== "enrolled" ? { label: "Log call", onPress: () => setCallLead(item) } : undefined}
+            />
+          )}
+          ListEmptyComponent={
+            isLoading ? (
+              <ActivityIndicator color={colors.accent} style={{ marginTop: 32 }} />
+            ) : error ? (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyText, { color: colors.danger }]}>{error}</Text>
+                <Pressable onPress={load} style={[styles.retry, { borderColor: colors.accent }]} accessibilityRole="button">
+                  <Text style={[styles.retryText, { color: colors.accent }]}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <View style={[styles.empty, styles.emptyCard, { backgroundColor: colors.surface }]}>
+                <Image source={decorativeAssets.idCard} style={styles.emptyGraphic} resizeMode="contain" />
+                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>{filtered ? "No match" : "No one here yet"}</Text>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  {filtered ? "Try another filter or search." : `No family is at ${stage?.label ?? "this stage"} right now.`}
+                </Text>
+              </View>
+            )
+          }
+          ListFooterComponent={isLoadingMore ? <ActivityIndicator color={colors.accent} style={{ marginVertical: 16 }} /> : undefined}
+        />
+
+        {/* Out of the way while typing, so it never covers the results. */}
+        {!keyboard.keyboardVisible ? (
+          <Pressable
+            onPress={() => navigation.navigate("NewEnquiryForm")}
+            style={({ pressed }) => [styles.fab, { backgroundColor: colors.accent }, softCardShadow, pressed && { opacity: pressedOpacity }]}
+            accessibilityRole="button"
+            accessibilityLabel="Add lead"
+          >
+            <Ionicons name="add" size={28} color={colors.accentOn} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <LogCallSheet
+        visible={!!callLead}
+        onClose={() => setCallLead(null)}
+        onSaved={load}
+        enquiryId={callLead?.id ?? null}
+        childName={callLead ? capitalizeFirst(callLead.studentName || callLead.contactName) : ""}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  centered: { justifyContent: "center", alignItems: "center" },
-  container: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 150,
-    gap: 14,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  backButton: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  headerText: {
-    flex: 1,
-  },
-  pageTitle: {
-    fontSize: 28,
-    fontWeight: "800",
-    letterSpacing: -0.6,
-  },
-  pageSubtitle: {
-    marginTop: 6,
-    fontSize: 13,
-    fontWeight: "500",
-    lineHeight: 18,
-  },
-  primaryFabWrap: {
-    position: "absolute",
-    right: 20,
-    bottom: 146,
-  },
-  primaryFab: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statHero: {
-    marginTop: 2,
-    borderRadius: 26,
-    paddingTop: 16,
-    paddingBottom: 16,
-    paddingHorizontal: 12,
-    gap: 14,
-    overflow: "hidden",
-  },
-  statHeroGlow: {
-    position: "absolute",
-    top: -46,
-    right: -30,
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  statHeroGlowSecondary: {
-    position: "absolute",
-    bottom: -52,
-    left: -32,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  statHeroTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    zIndex: 2,
-  },
-  statHeroEyebrow: {
-    color: "rgba(255,255,255,0.85)",
-    fontSize: 11,
-    fontWeight: "800",
-    textTransform: "uppercase",
-    letterSpacing: 0.6,
-  },
-  liveBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(255,255,255,0.16)",
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#8CE7B8",
-  },
-  liveBadgeText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-  },
-  statHeroRow: {
-    flexDirection: "row",
-    gap: 6,
-    zIndex: 2,
-  },
-  statCell: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: "center",
-    gap: 4,
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-  },
-  statCellTopRow: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  statIconChip: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    flexShrink: 0,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statPercentText: {
-    flexShrink: 1,
-    marginLeft: 4,
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  statValue: {
-    marginTop: 1,
-    alignSelf: "flex-start",
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "800",
-    letterSpacing: -0.4,
-  },
-  statLabel: {
-    alignSelf: "flex-start",
-    color: "rgba(255,255,255,0.9)",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  statProgressTrack: {
-    width: "100%",
-    height: 3,
-    borderRadius: 2,
-    marginTop: 3,
-    backgroundColor: "rgba(255,255,255,0.3)",
-    overflow: "hidden",
-  },
-  statProgressFill: {
-    height: "100%",
-    borderRadius: 2,
-    backgroundColor: "#FFFFFF",
-  },
-  error: {
-    textAlign: "center",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  filterRow: {
-    paddingVertical: 2,
-    gap: 10,
-  },
-  filterChip: {
-    minHeight: 38,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  filterChipBadge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 7,
-  },
-  filterChipBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  boardScroll: {
-    marginHorizontal: -16,
-  },
-  boardContent: {
-    paddingHorizontal: 16,
-    gap: 14,
-  },
-  column: {
-    width: 300,
-    borderRadius: 22,
-    padding: 14,
-  },
-  columnHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  columnTitle: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  columnCount: {
-    minWidth: 24,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 7,
-  },
-  columnCountText: {
-    fontSize: 11,
-    fontWeight: "800",
-  },
-  columnRule: {
-    height: 3,
-    borderRadius: 2,
-    marginTop: 12,
-  },
-  columnBody: {
-    marginTop: 12,
-    gap: 12,
-  },
-  columnEmpty: {
-    fontSize: 12,
-    fontWeight: "500",
-    textAlign: "center",
-    paddingVertical: 16,
-  },
-  addLead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 12,
-  },
-  addLeadText: {
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  leadCard: {
-    ...softCardShadow,
-    borderRadius: 16,
-    padding: 14,
-  },
-  leadTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
-  },
-  leadAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  leadAvatarImage: {
-    width: 32,
-    height: 32,
-  },
-  leadName: {
-    fontSize: 15,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  leadMeta: {
-    marginTop: 4,
-    fontSize: 12,
-    fontWeight: "500",
-  },
-  leadSource: {
-    marginTop: 3,
-    fontSize: 12,
-  },
-  leadTimePill: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    marginTop: 12,
-  },
-  leadTimeText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  infoCard: {
-    borderRadius: 22,
-    padding: 18,
-    gap: 10,
-  },
-  infoIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  infoTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-  infoText: {
-    fontSize: 12.5,
-    fontWeight: "500",
-    lineHeight: 18,
-  },
-  infoButton: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginTop: 4,
-  },
-  infoButtonText: {
-    fontSize: 12.5,
-    fontWeight: "800",
-  },
+  flex: { flex: 1 },
+  topBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  roundButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
+  subtitle: { marginTop: 1, fontSize: 12.5, fontWeight: "500" },
+  content: { paddingHorizontal: 16, paddingBottom: 96 },
+  fab: { position: "absolute", left: 20, bottom: 16, width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  listHeader: { gap: 14, marginTop: 6, marginBottom: 14 },
+  stageRail: { gap: 8 },
+  stageCard: { flexDirection: "row", alignItems: "center", gap: 8, height: 54, borderRadius: 27, paddingLeft: 7, paddingRight: 18 },
+  stageArtWrap: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  stageArt: { width: 30, height: 30 },
+  stageArtOn: { transform: [{ rotate: "-8deg" }] },
+  stageCount: { fontSize: 17, lineHeight: 21, fontWeight: "800", letterSpacing: -0.3 },
+  stageName: { fontSize: 11, lineHeight: 14, fontWeight: "700" },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12 },
+  searchInput: { flex: 1, height: "100%", fontSize: 14, paddingVertical: 0 },
+  dueTabs: { flexDirection: "row", borderBottomWidth: 1 },
+  // The underline sits on the row's own hairline.
+  dueTab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: 42, borderBottomWidth: 3, marginBottom: -1 },
+  dueLabel: { fontSize: 13, fontWeight: "800" },
+  dueCount: { fontSize: 12, fontWeight: "700" },
+  filterRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  mine: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, height: 38 },
+  mineText: { fontSize: 12.5, fontWeight: "700" },
+  resultCount: { flex: 1, textAlign: "right", fontSize: 12, fontWeight: "600" },
+  empty: { alignItems: "center", gap: 8, paddingVertical: 24 },
+  emptyCard: { ...softCardShadow, borderRadius: 22, paddingHorizontal: 20 },
+  emptyGraphic: { width: 76, height: 76 },
+  emptyTitle: { fontSize: 17, fontWeight: "800" },
+  emptyText: { textAlign: "center", fontSize: 13, lineHeight: 19 },
+  retry: { borderWidth: 1.5, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 8 },
+  retryText: { fontWeight: "700" },
 });

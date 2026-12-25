@@ -33,6 +33,7 @@ const ME_SELECT = {
   hasSeenOnboardingTour: true,
   hasDismissedProfilePrompt: true,
   hasSeenMascotWelcome: true,
+  hasSeenAiIntro: true,
   school: { select: { accountType: true } },
 } as const;
 
@@ -46,15 +47,17 @@ function flattenAccountType<T extends { school: { accountType: string } | null }
 }
 
 // Preset avatar sets bundled in unified-app (src/theme/avatars.ts - keep in
-// sync). Teachers and students each pick from their own illustrated set;
+// sync). Teachers, students and counsellors each pick from their own illustrated set;
 // every other role still uses the original set.
 const DEFAULT_AVATAR_KEYS = Array.from({ length: 10 }, (_, i) => `avatar-${String(i + 1).padStart(2, "0")}`);
 const TEACHER_AVATAR_KEYS = Array.from({ length: 20 }, (_, i) => `teacher-avatar-${String(i + 1).padStart(2, "0")}`);
 const STUDENT_AVATAR_KEYS = Array.from({ length: 20 }, (_, i) => `student-avatar-${String(i + 1).padStart(2, "0")}`);
+const COUNSELLOR_AVATAR_KEYS = Array.from({ length: 12 }, (_, i) => `counsellor-avatar-${String(i + 1).padStart(2, "0")}`);
 
 function validAvatarKeysForRole(role: string): string[] {
   if (role === "teacher") return TEACHER_AVATAR_KEYS;
   if (role === "student") return STUDENT_AVATAR_KEYS;
+  if (role === "counsellor") return COUNSELLOR_AVATAR_KEYS;
   return DEFAULT_AVATAR_KEYS;
 }
 
@@ -444,7 +447,7 @@ export async function authMeRoutes(app: FastifyInstance) {
     return { data: { hasSeenOnboardingTour: true }, meta: {} };
   });
 
-  // "Complete your profile" prompt - called when the user taps Skip, so it
+  // "Complete your profile" prompt - called when the user closes it, so it
   // never shows again for this account (on any device).
   app.post("/auth/me/profile-prompt-dismissed", { onRequest: [app.authenticate] }, async (request, reply) => {
     if (rejectStudents(request, reply)) return;
@@ -466,5 +469,15 @@ export async function authMeRoutes(app: FastifyInstance) {
       data: { hasSeenMascotWelcome: true },
     });
     return { data: { hasSeenMascotWelcome: true }, meta: {} };
+  });
+
+  // The AI assistant intro tag - called when it appears, so it shows once.
+  app.post("/auth/me/ai-intro-seen", { onRequest: [app.authenticate] }, async (request, reply) => {
+    if (rejectStudents(request, reply)) return;
+    await prisma.appUser.update({
+      where: { id: request.user.sub },
+      data: { hasSeenAiIntro: true },
+    });
+    return { data: { hasSeenAiIntro: true }, meta: {} };
   });
 }

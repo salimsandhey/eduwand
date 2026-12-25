@@ -83,7 +83,7 @@ export function VisitResultSheet({
               <Text style={[styles.label, { color: colors.textSecondary }]}>How keen are they?</Text>
               <ChipRow>
                 {INTEREST_LEVELS.map((level) => (
-                  <Chip key={level.key} label={`${level.emoji} ${level.label}`} selected={interest === level.key} onPress={() => setInterest(level.key)} />
+                  <Chip key={level.key} label={level.label} icon={level.icon} selected={interest === level.key} onPress={() => setInterest(level.key)} />
                 ))}
               </ChipRow>
             </View>

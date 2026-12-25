@@ -301,6 +301,9 @@ model AppUser {
   // creation routes (auth-signup.ts, users.ts) explicitly set this false on
   // insert, for a genuinely new account.
   hasSeenMascotWelcome Boolean @default(true) @map("has_seen_mascot_welcome")
+  // The "I'm here to help" tag over the AI button (mobile) - shown once per
+  // account, existing ones included.
+  hasSeenAiIntro Boolean @default(false) @map("has_seen_ai_intro")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
   createdBy      String?  @map("created_by") @db.Uuid

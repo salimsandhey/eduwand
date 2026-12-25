@@ -4,12 +4,11 @@ interface WelcomeMascotContextValue {
   isWelcomeActive: boolean;
   isFlying: boolean;
   isMascotDocked: boolean;
-  // True once the welcome reaches its final beat - intro and flight to the
-  // dock done, and the post-dock spotlight has STARTED its exit (tag
-  // dropping, dim fading). Anything that wants to appear "as the cat
-  // finishes" should wait on this, not on isWelcomeActive.
-  isWelcomeSequenceComplete: boolean;
-  finishWelcomeSequence: () => void;
+  // False while Home still has something to greet the user with (splash, the
+  // first-login tour, the "Complete your profile" popup). The tab bar's AI
+  // intro tag waits for it, so it is always the last thing to appear.
+  isHomeClearForAiTag: boolean;
+  setHomeClearForAiTag: (clear: boolean) => void;
   welcomeCount: number;
   dockCoordinates: { x: number; y: number } | null;
   setDockCoordinates: (coords: { x: number; y: number }) => void;
@@ -35,20 +34,15 @@ export function WelcomeMascotProvider({ children }: { children: React.ReactNode 
   // is what hid the button entirely for a returning teacher who never plays
   // startWelcome()).
   const [isMascotDocked, setIsMascotDocked] = useState<boolean>(false);
-  const [isWelcomeSequenceComplete, setIsWelcomeSequenceComplete] = useState<boolean>(false);
+  const [isHomeClearForAiTag, setHomeClearForAiTag] = useState<boolean>(false);
   const [welcomeCount, setWelcomeCount] = useState<number>(1);
   const [dockCoordinates, setDockCoordinates] = useState<{ x: number; y: number } | null>(null);
 
   const startWelcome = useCallback(() => {
     setIsMascotDocked(false);
     setIsFlying(false);
-    setIsWelcomeSequenceComplete(false);
     setIsWelcomeActive(true);
     setWelcomeCount((c) => c + 1);
-  }, []);
-
-  const finishWelcomeSequence = useCallback(() => {
-    setIsWelcomeSequenceComplete(true);
   }, []);
 
   const startFlight = useCallback(() => {
@@ -71,8 +65,8 @@ export function WelcomeMascotProvider({ children }: { children: React.ReactNode 
       isWelcomeActive,
       isFlying,
       isMascotDocked,
-      isWelcomeSequenceComplete,
-      finishWelcomeSequence,
+      isHomeClearForAiTag,
+      setHomeClearForAiTag,
       welcomeCount,
       dockCoordinates,
       setDockCoordinates,
@@ -82,7 +76,7 @@ export function WelcomeMascotProvider({ children }: { children: React.ReactNode 
       setMascotDocked: setIsMascotDocked,
       resetWelcome,
     }),
-    [isWelcomeActive, isFlying, isMascotDocked, isWelcomeSequenceComplete, finishWelcomeSequence, welcomeCount, dockCoordinates, startWelcome, startFlight, completeWelcome, resetWelcome]
+    [isWelcomeActive, isFlying, isMascotDocked, isHomeClearForAiTag, welcomeCount, dockCoordinates, startWelcome, startFlight, completeWelcome, resetWelcome]
   );
 
   return (
@@ -96,8 +90,8 @@ const DEFAULT_VALUE: WelcomeMascotContextValue = {
   isWelcomeActive: false,
   isFlying: false,
   isMascotDocked: false,
-  isWelcomeSequenceComplete: false,
-  finishWelcomeSequence: () => {},
+  isHomeClearForAiTag: false,
+  setHomeClearForAiTag: () => {},
   welcomeCount: 1,
   dockCoordinates: null,
   setDockCoordinates: () => {},

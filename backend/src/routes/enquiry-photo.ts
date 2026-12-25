@@ -5,7 +5,12 @@ import { storage } from "../lib/storage";
 
 const scoped = (app: FastifyInstance) => [app.authenticate, app.requireSchoolScope];
 
-const VALID_AVATAR_KEYS = Array.from({ length: 10 }, (_, i) => `avatar-${String(i + 1).padStart(2, "0")}`);
+// Leads use the student artwork (unified-app/src/theme/avatars.ts). The old
+// icon keys are still accepted for app versions that send them.
+const VALID_AVATAR_KEYS = [
+  ...Array.from({ length: 20 }, (_, i) => `student-avatar-${String(i + 1).padStart(2, "0")}`),
+  ...Array.from({ length: 10 }, (_, i) => `avatar-${String(i + 1).padStart(2, "0")}`),
+];
 
 interface SetAvatarBody {
   avatarKey: string;

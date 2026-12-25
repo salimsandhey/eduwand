@@ -8,10 +8,12 @@ import {
   StyleSheet,
   Text,
   View,
+  Image,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../theme/ThemeContext";
+import { decorativeAssets } from "../theme/decorativeAssets";
 import { ToastHost } from "./ToastHost";
 
 interface ConfirmModalProps {
@@ -21,6 +23,10 @@ interface ConfirmModalProps {
   confirmLabel?: string;
   // Red confirm button + warning icon - for anything that deletes.
   destructive?: boolean;
+  // The friendly version: the cat peeks over the card, text is centred and the
+  // two buttons share the width.
+  mascot?: boolean;
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -31,6 +37,8 @@ export function ConfirmModal({
   message,
   confirmLabel = "Confirm",
   destructive = false,
+  mascot = false,
+  cancelLabel = "Cancel",
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -137,6 +145,7 @@ export function ConfirmModal({
           <Animated.View
             style={[
               styles.card,
+              mascot && styles.mascotCard,
               {
                 backgroundColor: colors.surface,
                 borderWidth: 0,
@@ -146,28 +155,32 @@ export function ConfirmModal({
               cardShadow,
             ]}
           >
-            {destructive ? (
+            {mascot ? (
+              <Image source={decorativeAssets.followUpsCat} style={styles.mascot} resizeMode="contain" />
+            ) : destructive ? (
               <View style={[styles.iconCircle, { backgroundColor: `${colors.danger}1F` }]}>
                 <Ionicons name="trash-outline" size={20} color={colors.danger} />
               </View>
             ) : null}
-            <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
-            <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
+            <Text style={[styles.title, mascot && styles.centered, { color: colors.textPrimary }]}>{title}</Text>
+            <Text style={[styles.message, mascot && styles.centered, { color: colors.textSecondary }]}>{message}</Text>
             <View style={styles.actions}>
               <Pressable
                 style={({ pressed }) => [
                   styles.button,
-                  { borderColor: colors.border },
+                  mascot && styles.wideButton,
+                  { borderColor: mascot ? colors.accentSoftAlt : colors.border },
                   pressed && { opacity: pressedOpacity },
                 ]}
                 onPress={() => animateAndClose(onCancel)}
                 accessibilityRole="button"
               >
-                <Text style={[styles.buttonText, { color: colors.textSecondary }]}>Cancel</Text>
+                <Text style={[styles.buttonText, { color: mascot ? colors.accent : colors.textSecondary }]}>{cancelLabel}</Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [
                   styles.button,
+                  mascot && styles.wideButton,
                   destructive
                     ? { backgroundColor: colors.danger, borderColor: colors.danger }
                     : { backgroundColor: colors.accent, borderColor: colors.accent },
@@ -187,6 +200,11 @@ export function ConfirmModal({
   );
 }
 
+// The artwork is 3:2 and its flat bottom edge (above the paws) is 86% down.
+const MASCOT_WIDTH = 128;
+const MASCOT_HEIGHT = MASCOT_WIDTH / 1.5;
+const MASCOT_EDGE = Math.round(MASCOT_HEIGHT * 0.86);
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -205,6 +223,11 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   iconCircle: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  // Extra room at the top for the part of the cat that reaches into the card.
+  mascotCard: { maxWidth: 320, borderRadius: 24, paddingTop: 30 },
+  mascot: { position: "absolute", alignSelf: "center", top: -MASCOT_EDGE, width: MASCOT_WIDTH, height: MASCOT_HEIGHT },
+  centered: { textAlign: "center" },
+  wideButton: { flex: 1, minHeight: 46, borderRadius: 14 },
   title: { fontSize: 17, fontWeight: "800", marginBottom: 8 },
   message: { fontSize: 14, lineHeight: 20 },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 22 },

@@ -254,6 +254,7 @@ export interface CurrentUser {
   // account) once it has, so it only ever plays the once, for a genuinely
   // new registration.
   hasSeenMascotWelcome: boolean;
+  hasSeenAiIntro: boolean;
 }
 
 export interface TeacherOnboardingTask {
@@ -1675,6 +1676,8 @@ export const api = {
     request<{ hasSeenOnboardingTour: boolean }>("/auth/me/onboarding-tour-seen", { method: "POST" }, token),
   dismissProfilePrompt: (token: string) =>
     request<{ hasDismissedProfilePrompt: boolean }>("/auth/me/profile-prompt-dismissed", { method: "POST" }, token),
+  markAiIntroSeen: (token: string) =>
+    request<{ hasSeenAiIntro: boolean }>("/auth/me/ai-intro-seen", { method: "POST" }, token),
   markMascotWelcomeSeen: (token: string) =>
     request<{ hasSeenMascotWelcome: boolean }>("/auth/me/mascot-welcome-seen", { method: "POST" }, token),
   getOnboardingTasks: (token: string) => request<TeacherOnboardingTasksResult>("/me/onboarding-tasks", {}, token),
@@ -1754,7 +1757,20 @@ export const api = {
 
   listEnquiries: (
     token: string,
-    params: { status?: string; source?: string; ownerUserId?: string; academicYearId?: string; q?: string; page?: string; pageSize?: string } = {}
+    params: {
+      status?: string;
+      source?: string;
+      ownerUserId?: string;
+      academicYearId?: string;
+      q?: string;
+      page?: string;
+      pageSize?: string;
+      due?: "late" | "today" | "upcoming";
+      dayStart?: string;
+      dayEnd?: string;
+      gradeInterest?: string;
+      sort?: "due";
+    } = {}
   ) => requestEnvelope<Enquiry[]>(`/enquiries${toQueryString(params)}`, {}, token),
   getTodayList: (token: string, params: { dayStart: string; dayEnd: string; scope?: "mine" | "all" }) =>
     requestEnvelope<TodayList>(`/enquiries/today${toQueryString(params)}`, {}, token),

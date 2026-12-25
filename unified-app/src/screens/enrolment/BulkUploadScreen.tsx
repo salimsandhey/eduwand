@@ -143,7 +143,6 @@ export function BulkUploadScreen() {
     <Screen edges={["bottom"]}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         <View style={styles.titleSection}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>Bulk Upload</Text>
           <Text style={[styles.subtitle, { color: colors.textMuted }]}>
             Import enquiries from an event or expo sign-up sheet
           </Text>
@@ -228,8 +227,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
   titleSection: { marginBottom: 20 },
-  title: { fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
-  subtitle: { fontSize: 13, marginTop: 2, fontWeight: "500" },
+  subtitle: { fontSize: 13, fontWeight: "500" },
   card: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 16 },
   cardTitle: { fontSize: 15, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.3, marginBottom: 8 },
   meta: { fontSize: 13, marginBottom: 12 },

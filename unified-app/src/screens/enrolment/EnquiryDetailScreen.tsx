@@ -21,6 +21,7 @@ import { VisitResultSheet } from "../../components/leads/VisitResultSheet";
 import { getStatusColor } from "../../theme/statusColors";
 import { usePipelineStages } from "../../hooks/usePipelineStages";
 import { resolveEnquiryImageSource } from "../../theme/avatars";
+import { decorativeAssets } from "../../theme/decorativeAssets";
 import { api, ActivityItem, Assignee, CallOutcome, EnquiryDetail, EnquiryDocument, FormField, PossibleDuplicate } from "../../api/client";
 import { capitalizeFirst } from "../../utils/text";
 import {
@@ -48,6 +49,17 @@ type Colors = ReturnType<typeof useTheme>["colors"];
 
 // Who can move any lead, not only their own (mirrors canChangeEnquiryStatus).
 const ADMIN_ROLES = ["admin", "principal", "front_desk", "leadership", "platform_admin"];
+
+// The picture on the Next step card, so each stage is recognisable at a glance.
+const STEP_GRAPHIC: Record<string, number> = {
+  new: decorativeAssets.classPaperPlane,
+  contacted: decorativeAssets.classPaperPlane,
+  visit_scheduled: decorativeAssets.classBooks,
+  application: decorativeAssets.classNotebook,
+  admitted: decorativeAssets.badgeRibbon,
+  enrolled: decorativeAssets.cap,
+  lost: decorativeAssets.classBookmark,
+};
 
 function stageName(key: string) {
   return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -252,7 +264,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
           return {
             kicker: "VISITED",
             title: "Fill the application",
-            line: [`Visited ${timeAgo(e.visitedAt).toLowerCase()}`, interest ? `${interest.emoji} ${interest.label}` : null, callLine].filter(Boolean).join(" · "),
+            line: [`Visited ${timeAgo(e.visitedAt).toLowerCase()}`, interest ? `${interest.label} interest` : null, callLine].filter(Boolean).join(" · "),
             primary: { label: "Fill application form", onPress: () => openApplication("apply") },
             links: [{ label: "Log a call", onPress: () => openCall() }],
           };
@@ -286,7 +298,7 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
       case "enrolled":
         return {
           kicker: "JOINED",
-          title: `${childName} has joined 🎉`,
+          title: `${childName} has joined`,
           line: "The student record is created.",
           links: [{ label: "View admission", onPress: () => openApplication("join") }],
         };
@@ -313,12 +325,17 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
           <View style={[styles.card, { backgroundColor: colors.surface }, softCardShadow]}>
             <View style={styles.headRow}>
               <View style={[styles.avatarWrap, { backgroundColor: colors.surfaceRaised }]}>
-                <Image source={avatarSource} style={e.photoMimeType ? styles.avatarPhoto : styles.avatar} resizeMode={e.photoMimeType ? "cover" : "contain"} />
+                <Image source={avatarSource} style={styles.avatarPhoto} resizeMode="cover" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={2}>
                   {childName}
-                  {interest ? ` ${interest.emoji}` : ""}
+                  {interest ? (
+                    <Text accessibilityLabel={`${interest.label} lead`}>
+                      {" "}
+                      <Ionicons name={interest.icon} size={16} color={interest.color} />
+                    </Text>
+                  ) : null}
                 </Text>
                 <Text style={[styles.sub, { color: colors.textMuted }]} numberOfLines={1}>
                   {e.gradeInterest ? `${capitalizeFirst(e.gradeInterest)} · ` : ""}
@@ -331,17 +348,18 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
               </View>
             </View>
             <View style={styles.actionRow}>
-              <ActionButton icon="call" label="Call" color={colors.accent} onPress={() => callPhone(e.contactPhone)} colors={colors} />
+              <ActionButton icon="call" label="Call" color={colors.accent} tint={colors.accentSoft} onPress={() => callPhone(e.contactPhone)} colors={colors} />
               <ActionButton
                 icon="logo-whatsapp"
                 label="WhatsApp"
-                color="#1FA855"
+                color="#157A40"
+                tint="#E6F5EC"
                 onPress={async () => {
                   if (!(await openWhatsApp(e.contactPhone))) toast.error("WhatsApp isn't installed on this phone");
                 }}
                 colors={colors}
               />
-              <ActionButton icon="create-outline" label="Edit" color={colors.textSecondary} onPress={() => navigation.navigate("EditEnquiry", { enquiryId })} colors={colors} />
+              <ActionButton icon="create-outline" label="Edit" color={colors.textSecondary} tint={colors.backgroundMuted} onPress={() => navigation.navigate("EditEnquiry", { enquiryId })} colors={colors} />
             </View>
           </View>
 
@@ -363,34 +381,48 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
           ) : null}
 
           {/* 2. Next step */}
-          <View style={[styles.card, { backgroundColor: colors.surface }, softCardShadow]}>
-            <Text style={[styles.kicker, { color: e.status === "lost" ? colors.danger : colors.accent }]}>{step.kicker}</Text>
-            <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>{step.title}</Text>
-            {step.line ? <Text style={[styles.stepLine, { color: late ? colors.danger : colors.textSecondary }]}>{step.line}</Text> : null}
+          <View style={[styles.card, styles.stepCard, { backgroundColor: colors.surface }, softCardShadow]}>
+            <View style={[styles.stepHead, { backgroundColor: colors.surfaceAccent }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.kicker, { color: e.status === "lost" ? colors.danger : colors.accent }]}>{step.kicker}</Text>
+                <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>{step.title}</Text>
+                {step.line ? <Text style={[styles.stepLine, { color: late ? colors.danger : colors.textSecondary }]}>{step.line}</Text> : null}
+              </View>
+              <Image source={STEP_GRAPHIC[e.status] ?? decorativeAssets.classNotebook} style={styles.stepGraphic} resizeMode="contain" />
+            </View>
 
             {!canAct ? (
-              <Text style={[styles.helper, { color: colors.textMuted, marginTop: 10 }]}>Only {e.owner ? capitalizeFirst(e.owner.fullName) : "the owner"} or an admissions admin can update this lead.</Text>
-            ) : (
-              <>
+              <Text style={[styles.helper, styles.stepActions, { color: colors.textMuted }]}>Only {e.owner ? capitalizeFirst(e.owner.fullName) : "the owner"} or an admissions admin can update this lead.</Text>
+            ) : step.primary || step.links.length > 0 ? (
+              <View style={styles.stepActions}>
                 {step.primary ? (
                   <Pressable
                     onPress={step.primary.onPress}
                     disabled={isBusy}
                     accessibilityRole="button"
-                    style={({ pressed }) => [styles.primary, { backgroundColor: colors.accent }, (pressed || isBusy) && { opacity: 0.7 }]}
+                    style={({ pressed }) => [
+                      styles.stepButton,
+                      // One other choice sits beside the main button; two go on the row below.
+                      step.links.length === 1 ? styles.stepPrimaryBeside : styles.stepPrimaryFull,
+                      { backgroundColor: colors.accent, borderColor: colors.accent },
+                      (pressed || isBusy) && { opacity: 0.7 },
+                    ]}
                   >
-                    {isBusy ? <ActivityIndicator color={colors.accentOn} /> : <Text style={[styles.primaryText, { color: colors.accentOn }]}>{step.primary.label}</Text>}
+                    {isBusy ? <ActivityIndicator color={colors.accentOn} /> : <Text style={[styles.stepButtonText, { color: colors.accentOn }]} numberOfLines={1}>{step.primary.label}</Text>}
                   </Pressable>
                 ) : null}
-                {step.links.length > 0 ? (
-                  <View style={[styles.linkRow, { marginTop: 12, justifyContent: "center" }]}>
-                    {step.links.map((l) => (
-                      <LinkText key={l.label} label={l.label} onPress={l.onPress} colors={colors} />
-                    ))}
-                  </View>
-                ) : null}
-              </>
-            )}
+                {step.links.map((l) => (
+                  <Pressable
+                    key={l.label}
+                    onPress={l.onPress}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.stepButton, styles.stepSecondary, { borderColor: colors.accentSoftAlt }, pressed && { opacity: pressedOpacity }]}
+                  >
+                    <Text style={[styles.stepButtonText, { color: colors.accent }]} numberOfLines={1}>{l.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
           </View>
 
           {/* 3. Everything else */}
@@ -506,29 +538,40 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
             </Section>
           </View>
 
-          {/* Rare actions, out of the way */}
+          {/* Rare actions, folded away but easy to find */}
           {canAct && !closed ? (
-            <View style={styles.moreWrap}>
-              <Pressable onPress={() => setShowMore((s) => !s)} hitSlop={6}>
-                <Text style={[styles.moreText, { color: colors.textMuted }]}>{showMore ? "Hide options" : "More options"}</Text>
+            <View style={[styles.moreWrap, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftAlt }]}>
+              <Pressable
+                onPress={() => setShowMore((s) => !s)}
+                style={({ pressed }) => [styles.moreToggle, pressed && { opacity: pressedOpacity }]}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showMore }}
+              >
+                <Ionicons name="options-outline" size={18} color={colors.accent} />
+                <Text style={[styles.moreText, { color: colors.accent }]}>{showMore ? "Hide options" : "More options"}</Text>
+                <Ionicons name={showMore ? "chevron-up" : "chevron-down"} size={18} color={colors.accent} />
               </Pressable>
               {showMore ? (
-                <View style={{ gap: 14, alignItems: "center", marginTop: 12 }}>
-                  <LinkText label="Family isn't joining" onPress={() => openCall("not_joining")} colors={colors} danger />
+                <View style={[styles.moreList, { backgroundColor: colors.surface }]}>
                   {e.status !== "new" ? (
-                    <LinkText
-                      label="Move back to Talking"
-                      onPress={() =>
-                        setPendingConfirm({
-                          title: "Move back to Talking?",
-                          message: "Use this if the lead was moved forward by mistake. Nothing recorded is deleted.",
-                          label: "Move back",
-                          onConfirm: () => run(() => api.updateEnquiry(token, enquiryId, { status: "contacted" }), "Moved back", "Couldn't move back"),
-                        })
-                      }
-                      colors={colors}
-                    />
+                    <>
+                      <OptionRow
+                        icon="arrow-undo-outline"
+                        label="Move back to Talking"
+                        onPress={() =>
+                          setPendingConfirm({
+                            title: "Move back to Talking?",
+                            message: "Use this if the lead was moved forward by mistake. Nothing recorded is deleted.",
+                            label: "Move back",
+                            onConfirm: () => run(() => api.updateEnquiry(token, enquiryId, { status: "contacted" }), "Moved back", "Couldn't move back"),
+                          })
+                        }
+                        colors={colors}
+                      />
+                      <Divider colors={colors} />
+                    </>
                   ) : null}
+                  <OptionRow icon="close-circle-outline" label="Family isn't joining" onPress={() => openCall("not_joining")} colors={colors} danger />
                 </View>
               ) : null}
             </View>
@@ -553,11 +596,12 @@ export function EnquiryDetailScreen({ route, navigation }: Props) {
   );
 }
 
-function ActionButton({ icon, label, color, onPress, colors }: { icon: keyof typeof Ionicons.glyphMap; label: string; color: string; onPress: () => void; colors: Colors }) {
+/** A contact shortcut, tinted in its own colour so each is found without reading. */
+function ActionButton({ icon, label, color, tint, onPress, colors }: { icon: keyof typeof Ionicons.glyphMap; label: string; color: string; tint: string; onPress: () => void; colors: Colors }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.actionButton, { backgroundColor: colors.surfaceRaised }, pressed && { opacity: 0.7 }]}>
-      <Ionicons name={icon} size={19} color={color} />
-      <Text style={[styles.actionLabel, { color: colors.textPrimary }]}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.actionButton, { backgroundColor: tint }, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={icon} size={20} color={color} />
+      <Text style={[styles.actionLabel, { color }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -566,6 +610,17 @@ function LinkText({ label, onPress, colors, danger }: { label: string; onPress: 
   return (
     <Pressable onPress={onPress} hitSlop={6} accessibilityRole="button">
       <Text style={[styles.link, { color: danger ? colors.danger : colors.accent }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function OptionRow({ icon, label, onPress, colors, danger }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; colors: Colors; danger?: boolean }) {
+  const tint = danger ? colors.danger : colors.textPrimary;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.optionRow, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={icon} size={18} color={tint} />
+      <Text style={[styles.optionLabel, { color: tint }]}>{label}</Text>
+      <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -640,21 +695,27 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: "800", marginBottom: 6 },
   headRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   avatarWrap: { width: 56, height: 56, borderRadius: 28, overflow: "hidden", alignItems: "center", justifyContent: "center" },
-  avatar: { width: 44, height: 44 },
-  avatarPhoto: { width: 56, height: 56 },
+  avatarPhoto: { width: 56, height: 56, borderRadius: 28 },
   name: { fontSize: 20, fontWeight: "800" },
   sub: { fontSize: 13, marginTop: 2 },
   pill: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5, alignSelf: "flex-start" },
   pillText: { fontSize: 12, fontWeight: "800" },
   actionRow: { flexDirection: "row", gap: 8, marginTop: 14 },
-  actionButton: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, height: 44, borderRadius: 12 },
-  actionLabel: { fontSize: 14, fontWeight: "700" },
+  actionButton: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, height: 56, borderRadius: 16 },
+  actionLabel: { fontSize: 12, fontWeight: "800" },
   dupRow: { gap: 6, marginTop: 6 },
-  kicker: { fontSize: 12, fontWeight: "800", letterSpacing: 0.8 },
-  stepTitle: { fontSize: 21, fontWeight: "800", letterSpacing: -0.4, marginTop: 4 },
-  stepLine: { fontSize: 14, fontWeight: "600", marginTop: 4 },
-  primary: { height: 54, borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: 16 },
-  primaryText: { fontSize: 16, fontWeight: "800" },
+  stepCard: { padding: 0, overflow: "hidden" },
+  stepHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 14 },
+  stepGraphic: { width: 58, height: 58 },
+  stepActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 12 },
+  stepButton: { height: 44, borderRadius: 12, borderWidth: 1.5, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
+  stepPrimaryFull: { width: "100%" },
+  stepPrimaryBeside: { flexGrow: 3, flexBasis: 0 },
+  stepSecondary: { flexGrow: 2, flexBasis: 0 },
+  stepButtonText: { fontSize: 14, fontWeight: "800" },
+  kicker: { fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
+  stepTitle: { fontSize: 18, fontWeight: "800", letterSpacing: -0.3, marginTop: 2 },
+  stepLine: { fontSize: 13, fontWeight: "600", marginTop: 3 },
   linkRow: { flexDirection: "row", flexWrap: "wrap", gap: 18 },
   link: { fontSize: 14, fontWeight: "700" },
   helper: { fontSize: 13 },
@@ -676,6 +737,10 @@ const styles = StyleSheet.create({
   factValue: { fontSize: 14, fontWeight: "600", flexShrink: 1, textAlign: "right" },
   timelineRow: { flexDirection: "row", gap: 10, paddingVertical: 6 },
   timelineText: { fontSize: 14 },
-  moreWrap: { alignItems: "center", marginTop: 4, marginBottom: 12 },
+  moreWrap: { borderRadius: 16, borderWidth: 1, overflow: "hidden", marginBottom: 12 },
+  moreToggle: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 48 },
+  moreList: { paddingHorizontal: 14 },
+  optionRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 },
+  optionLabel: { flex: 1, fontSize: 14, fontWeight: "700" },
   moreText: { fontSize: 14, fontWeight: "700" },
 });

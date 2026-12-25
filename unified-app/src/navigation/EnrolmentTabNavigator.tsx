@@ -32,6 +32,12 @@ export function EnrolmentTabNavigator() {
             icons={ICONS}
             aiAssistIcon={decorativeAssets.aiButtonIcon}
             onAiAssistPress={() => setShowAiAssist(true)}
+            centerAction={{
+              label: "Add",
+              icon: "add",
+              accessibilityLabel: "New enquiry",
+              onPress: () => props.navigation.navigate("NewEnquiryForm"),
+            }}
           />
         )}
         screenOptions={({ route }) => ({

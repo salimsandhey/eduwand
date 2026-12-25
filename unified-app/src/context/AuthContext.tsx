@@ -43,6 +43,7 @@ interface AuthContextValue {
   markOnboardingTourSeen: () => Promise<void>;
   dismissProfilePrompt: () => Promise<void>;
   markMascotWelcomeSeen: () => Promise<void>;
+  markAiIntroSeen: () => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
 }
 
@@ -290,7 +291,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function dismissProfilePrompt() {
     if (!accessToken || !user) return;
-    setUser({ ...user, hasDismissedProfilePrompt: true });
+    setUser((current) => (current ? { ...current, hasDismissedProfilePrompt: true } : current));
     try {
       await api.dismissProfilePrompt(accessToken);
     } catch {
@@ -298,9 +299,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function markAiIntroSeen() {
+    if (!accessToken || !user) return;
+    setUser((current) => (current ? { ...current, hasSeenAiIntro: true } : current));
+    try {
+      await api.markAiIntroSeen(accessToken);
+    } catch {
+      // Non-critical - worst case the tag shows once more next login.
+    }
+  }
+
   async function markMascotWelcomeSeen() {
     if (!accessToken || !user) return;
-    setUser({ ...user, hasSeenMascotWelcome: true });
+    setUser((current) => (current ? { ...current, hasSeenMascotWelcome: true } : current));
     try {
       await api.markMascotWelcomeSeen(accessToken);
     } catch {
@@ -332,6 +343,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         markOnboardingTourSeen,
         dismissProfilePrompt,
         markMascotWelcomeSeen,
+        markAiIntroSeen,
         deleteAccount,
       }}
     >

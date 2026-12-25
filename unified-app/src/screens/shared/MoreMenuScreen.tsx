@@ -5,6 +5,7 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../theme/ThemeContext";
 import { Screen } from "../../components/Screen";
+import { LogoutConfirm } from "../../components/LogoutConfirm";
 import { TypewriterText } from "../../components/TypewriterText";
 import { resolveUserImageSource, userImageFillsFrame } from "../../theme/avatars";
 import { api, CurrentUser } from "../../api/client";
@@ -31,7 +32,8 @@ function formatRole(role: string) {
 export function MoreMenuScreen() {
   const tabBarClearance = useTabBarClearance();
   const handleTabBarScroll = useTabBarScrollHandler();
-  const { user, accessToken, logout } = useAuth();
+  const { user, accessToken } = useAuth();
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const navigation = useNavigation<any>();
   const [setupProgress, setSetupProgress] = useState<{ completed: number; total: number } | null>(null);
@@ -69,7 +71,7 @@ export function MoreMenuScreen() {
   });
 
   if (isEnrolmentRole) {
-    return <EnrolmentMoreScreen user={user} avatarSource={avatarSource} logout={logout} />;
+    return <EnrolmentMoreScreen user={user} avatarSource={avatarSource} />;
   }
 
   // authorizeForSchool only grants "Lesson format" and "Academic year" to
@@ -132,10 +134,11 @@ export function MoreMenuScreen() {
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Account</Text>
           <View style={[styles.menuGroup, { backgroundColor: colors.surface, borderWidth: 0 }, cardShadow]}>
             <MenuRow title="Edit profile" caption="Name, phone, photo, and password" icon="create-outline" onPress={() => navigation.navigate("Profile")} isLast={false} />
-            <MenuRow title="Log out" caption="End this session on this device" icon="log-out-outline" onPress={logout} isLast danger />
+            <MenuRow title="Log out" caption="End this session on this device" icon="log-out-outline" onPress={() => setConfirmingLogout(true)} isLast danger />
           </View>
         </View>
       </ScrollView>
+      <LogoutConfirm visible={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </Screen>
   );
 }
@@ -151,12 +154,11 @@ function ProfileCompletionSection({ user, onPress }: { user: CurrentUser; onPres
 function EnrolmentMoreScreen({
   user,
   avatarSource,
-  logout,
 }: {
   user: CurrentUser;
   avatarSource: ImageSourcePropType;
-  logout: () => void;
 }) {
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   const { colors, cardShadow, pressedOpacity } = useTheme();
   const tabBarClearance = useTabBarClearance(18);
   const navigation = useNavigation<any>();
@@ -173,7 +175,7 @@ function EnrolmentMoreScreen({
       rows: [
         { title: "Bulk Upload", caption: "Import multiple enquiries", icon: "cloud-upload-outline", onPress: () => root?.navigate("BulkUpload") },
         { title: "CSV Export", caption: "Export enquiry data", icon: "download-outline", onPress: () => navigation.navigate("CsvExport") },
-        { title: "Pipeline board", caption: "Kanban view of every stage", icon: "git-network-outline", onPress: () => root?.navigate("Pipeline") },
+        { title: "Pipeline board", caption: "Work through every admission stage", icon: "git-network-outline", onPress: () => root?.navigate("Pipeline") },
       ],
     },
     {
@@ -226,8 +228,8 @@ function EnrolmentMoreScreen({
           avatar={
             <Image
               source={avatarSource}
-              style={user.photoMimeType ? styles.avatarPhoto : styles.avatarImage}
-              resizeMode={user.photoMimeType ? "cover" : "contain"}
+              style={userImageFillsFrame(user) ? styles.avatarPhoto : styles.avatarImage}
+              resizeMode={userImageFillsFrame(user) ? "cover" : "contain"}
             />
           }
           name={capitalizeFirst(user.fullName)}
@@ -269,7 +271,7 @@ function EnrolmentMoreScreen({
         ))}
 
         <Pressable
-          onPress={logout}
+          onPress={() => setConfirmingLogout(true)}
           style={({ pressed }) => [styles.eLogout, { backgroundColor: colors.danger + "14" }, pressed && { opacity: pressedOpacity }]}
           accessibilityRole="button"
           accessibilityLabel="Log out"
@@ -281,6 +283,7 @@ function EnrolmentMoreScreen({
           <Ionicons name="chevron-forward" size={18} color={colors.danger} />
         </Pressable>
       </ScrollView>
+      <LogoutConfirm visible={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </Screen>
   );
 }
